@@ -340,3 +340,42 @@ class ApproverAccessTests(TestCase):
             services.delete_line(self.line, self.approver)
         self.assertEqual(caught.exception.code, "not_owner")
         self.assertTrue(ExpenseLine.objects.filter(pk=self.line.pk).exists())
+
+
+class AssignApproverTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user("owner@example.com", "pw", full_name="Owner", role="approver")
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.employee = User.objects.create_user("employee@example.com", "pw", full_name="Employee")
+        cls.report = Report.objects.create(
+            owner=cls.owner, title="Trip", period_start=datetime.date(2026, 1, 1), period_end=datetime.date(2026, 1, 5)
+        )
+
+    def setUp(self):
+        self.client.force_login(self.owner)
+
+    def assign(self, *users):
+        return self.client.post(
+            reverse("report_approvers", args=[self.report.pk]), {"approvers": [user.pk for user in users]}, follow=True
+        )
+
+    def test_owner_assigns_and_unassigns(self):
+        self.assign(self.approver)
+        self.assertEqual(list(self.report.approvers.all()), [self.approver])
+        self.assign()
+        self.assertFalse(self.report.approvers.exists())
+
+    def test_only_other_approvers_can_be_chosen(self):
+        for user in [self.owner, self.employee]:
+            with self.subTest(user=user):
+                self.assertContains(self.assign(user), "Choose approvers from the list.")
+        self.assertFalse(self.report.approvers.exists())
+        with self.assertRaises(RuleError) as caught:
+            services.set_approvers(self.report, self.owner, [self.owner])
+        self.assertEqual(caught.exception.code, "invalid_approver")
+
+    def test_only_while_draft(self):
+        Report.objects.filter(pk=self.report.pk).update(status="submitted")
+        self.assertContains(self.assign(self.approver), "only be changed while it is a draft")
+        self.assertFalse(self.report.approvers.exists())

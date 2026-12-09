@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from django import forms
 
+from accounts.models import Role, User
+
 from .models import ExpenseLine, Report
 
 
@@ -50,3 +52,16 @@ class LineForm(forms.ModelForm):
     def save(self, commit=True):
         self.instance.amount_cents = int(self.cleaned_data["amount"] * 100)
         return super().save(commit)
+
+
+class ApproversForm(forms.Form):
+    approvers = forms.ModelMultipleChoiceField(
+        queryset=User.objects.none(), required=False, widget=forms.CheckboxSelectMultiple
+    )
+
+    def __init__(self, *args, owner, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["approvers"].queryset = (
+            User.objects.filter(role=Role.APPROVER, is_active=True).exclude(pk=owner.pk).order_by("full_name")
+        )
+        self.fields["approvers"].label_from_instance = lambda user: user.full_name

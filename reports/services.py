@@ -58,6 +58,14 @@ def delete_line(line, user):
     _recalculate_total(report)
 
 
+@transaction.atomic
+def set_approvers(report, user, approvers):
+    report = _lock_editable(report, user)
+    if any(not approver.is_approver or approver.pk == report.owner_id for approver in approvers):
+        raise RuleError("Approvers must have the approver role and can't be the report's owner.", "invalid_approver")
+    report.approvers.set(approvers)
+
+
 def _recalculate_total(report):
     report.total_cents = report.lines.aggregate(total=Sum("amount_cents"))["total"] or 0
     report.save(update_fields=["total_cents", "updated_at"])

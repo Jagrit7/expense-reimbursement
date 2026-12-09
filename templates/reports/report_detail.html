@@ -33,6 +33,23 @@
   </div>
 </div>
 
+<div class="mb-4">
+  <h2 class="h5">Approvers</h2>
+  {% if is_owner and report.status == "draft" %}
+    <form method="post" action="{% url 'report_approvers' report.pk %}">
+      {% csrf_token %}
+      {% for checkbox in approvers_form.approvers %}
+        <div class="form-check form-check-inline">{{ checkbox.tag }} <label class="form-check-label" for="{{ checkbox.id_for_label }}">{{ checkbox.choice_label }}</label></div>
+      {% empty %}
+        <p class="text-body-secondary">There are no other approvers to choose from.</p>
+      {% endfor %}
+      <button type="submit" class="btn btn-outline-primary btn-sm">Save approvers</button>
+    </form>
+  {% else %}
+    <p>{% for approver in approvers %}{{ approver.full_name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-body-secondary">None assigned.</span>{% endfor %}</p>
+  {% endif %}
+</div>
+
 {# Line forms post with HTMX and swap in only this section (and any messages) from the page that comes back. #}
 <div id="lines" hx-target="#lines" hx-select="#lines" hx-select-oob="#messages" hx-swap="outerHTML">
   <table class="table align-middle">

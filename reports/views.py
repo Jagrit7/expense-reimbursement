@@ -4,7 +4,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from . import services
-from .forms import LineForm, ReportForm
+from .forms import ApproversForm, LineForm, ReportForm
 from .models import ExpenseLine
 from .services import RuleError
 
@@ -54,11 +54,14 @@ def report_edit(request, pk):
 
 
 def render_detail(request, report, line_form):
+    approvers = report.approvers.order_by("full_name")
     context = {
         "report": report,
         "is_owner": report.owner_id == request.user.pk,
         "lines": report.lines.order_by("date", "pk"),
         "line_form": line_form,
+        "approvers": approvers,
+        "approvers_form": ApproversForm(owner=report.owner, initial={"approvers": approvers}),
     }
     return render(request, "reports/report_detail.html", context)
 
@@ -85,6 +88,21 @@ def report_restore(request, pk):
     report = get_report(request, pk)
     try:
         services.restore_report(report, request.user)
+    except RuleError as error:
+        messages.error(request, error)
+    return redirect(report)
+
+
+@login_required
+@require_POST
+def report_approvers(request, pk):
+    report = get_report(request, pk)
+    form = ApproversForm(request.POST, owner=report.owner)
+    if not form.is_valid():
+        messages.error(request, "Choose approvers from the list.")
+        return redirect(report)
+    try:
+        services.set_approvers(report, request.user, form.cleaned_data["approvers"])
     except RuleError as error:
         messages.error(request, error)
     return redirect(report)
