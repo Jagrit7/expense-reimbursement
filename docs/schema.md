@@ -107,7 +107,10 @@ Checks:
 Rows are only ever added, so every dismissal is kept. A stale report is hidden from approver X only
 if X has a dismissal **after the report's latest `submitted_at`** and less than
 `ALERT_REAPPEAR_DAYS` (2) old. A report that is rejected and resubmitted therefore starts with a
-fresh alert. Dismissals apply only to the approver who made them.
+fresh alert. Dismissals apply only to the approver who made them. With the current settings (alert
+after 3 days, return after 2) the "after the latest submission" condition can never decide the
+outcome, because any dismissal under 2 days old is newer than a submission over 3 days old. It is
+kept so the rule stays correct if the return period is ever set longer than the alert threshold.
 
 ### Indexes beyond the primary keys
 

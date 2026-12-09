@@ -240,3 +240,16 @@ from the schema doc. The schema doc was updated to match:
 - a regex in place of `btrim` for the blank-body check,
 - PROTECT on the approver and dismissal links,
 - the trigger raising `ProgrammingError`.
+
+### Phases 2–7
+
+Each phase was built by an agent from a brief written in this session. After each one, the
+orchestrator read the key code, ran the whole test suite itself, and checked the commit messages
+before pushing. All ten goals were built this way, ending at 78 passing tests. Decisions 10–12 and
+the later smaller rules came from what these agents chose and reported, with the rejected
+alternatives listed. Two notable catches:
+- Phase 3's brief added an explicit owner check on every owner-only write. Once approvers could see
+  other people's reports, "only owners can see it" no longer protected edits.
+- Phase 7's agent pointed out that, with the chosen numbers (3 and 2 days), the "dismissed after the
+  latest submission" condition can never decide anything. It was kept as a guard for other settings,
+  and its test uses a longer return period so the condition is actually exercised.
