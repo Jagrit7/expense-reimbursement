@@ -8,6 +8,7 @@ from django.utils import timezone
 from accounts.models import User
 
 from .models import ExpenseLine, Report, ReportApprover, ReportEvent
+from . import services
 from .services import RuleError, transition
 
 
@@ -285,3 +286,57 @@ class TransitionTests(TestCase):
         self.assertRefused("no_approvers", "submit", self.owner)
         Report.objects.filter(pk=self.report.pk).update(archived_at=timezone.now())
         self.assertRefused("archived", "submit", self.owner)
+
+
+class ApproverAccessTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user("owner@example.com", "pw", full_name="Owner")
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.report = Report.objects.create(
+            owner=cls.owner, title="Trip", period_start=datetime.date(2026, 1, 1), period_end=datetime.date(2026, 1, 5)
+        )
+        cls.line = ExpenseLine.objects.create(
+            report=cls.report, date=datetime.date(2026, 1, 2), amount_cents=1000, category="meals", description="Lunch"
+        )
+
+    def setUp(self):
+        self.client.force_login(self.approver)
+
+    def url(self, name, *args):
+        return reverse(name, args=[self.report.pk, *args])
+
+    def set_status(self, status):
+        Report.objects.filter(pk=self.report.pk).update(status=status)
+
+    def test_sees_others_reports_only_after_submit(self):
+        self.assertEqual(self.client.get(self.url("report_detail")).status_code, 404)
+        for status in ["submitted", "approved", "paid"]:
+            with self.subTest(status=status):
+                self.set_status(status)
+                self.assertEqual(self.client.get(self.url("report_detail")).status_code, 200)
+
+    def test_employee_cannot_see_others_submitted_report(self):
+        self.set_status("submitted")
+        self.client.force_login(User.objects.create_user("employee@example.com", "pw", full_name="Employee"))
+        self.assertEqual(self.client.get(self.url("report_detail")).status_code, 404)
+
+    def test_cannot_edit_others_visible_report(self):
+        self.set_status("submitted")
+        data = {"title": "Renamed", "period_start": "2026-01-01", "period_end": "2026-01-05"}
+        response = self.client.post(self.url("report_edit"), data, follow=True)
+        self.assertContains(response, "Only the report&#x27;s owner can change it.")
+        line_data = {"date": "2026-01-03", "amount": "99", "category": "travel", "description": "Taxi"}
+        self.client.post(self.url("line_add"), line_data)
+        self.client.post(self.url("line_edit", self.line.pk), line_data)
+        self.client.post(self.url("line_delete", self.line.pk))
+        self.client.post(self.url("report_archive"))
+        self.report.refresh_from_db()
+        self.assertEqual((self.report.title, self.report.total_cents, self.report.archived_at), ("Trip", 0, None))
+        self.assertEqual(list(self.report.lines.values_list("amount_cents", flat=True)), [1000])
+
+    def test_owner_check_does_not_rely_on_status(self):
+        with self.assertRaises(RuleError) as caught:
+            services.delete_line(self.line, self.approver)
+        self.assertEqual(caught.exception.code, "not_owner")
+        self.assertTrue(ExpenseLine.objects.filter(pk=self.line.pk).exists())

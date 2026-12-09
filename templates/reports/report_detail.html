@@ -17,7 +17,7 @@
     {% if report.status == "draft" %}
       <a class="btn btn-outline-primary" href="{% url 'report_edit' report.pk %}">Edit</a>
     {% endif %}
-    {% if report.status != "submitted" %}
+    {% if is_owner and report.status != "submitted" %}
       {% if report.archived_at %}
         <form method="post" action="{% url 'report_restore' report.pk %}">
           {% csrf_token %}

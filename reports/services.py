@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from .models import Action, Report, ReportApprover, ReportEvent, Status
@@ -12,6 +12,8 @@ class RuleError(Exception):
 
 
 def visible_reports(user):
+    if user.is_approver:
+        return Report.objects.filter(Q(owner=user) | ~Q(status=Status.DRAFT))
     return Report.objects.filter(owner=user)
 
 
@@ -20,27 +22,29 @@ def _lock(report):
     return Report.objects.select_for_update().get(pk=report.pk)
 
 
-def check_draft(report):
+def check_editable(report, user):
+    if report.owner_id != user.pk:
+        raise RuleError("Only the report's owner can change it.", "not_owner")
     if report.status != Status.DRAFT:
         raise RuleError("This report can only be changed while it is a draft.", "wrong_status")
 
 
-def _lock_draft(report):
+def _lock_editable(report, user):
     report = _lock(report)
-    check_draft(report)
+    check_editable(report, user)
     return report
 
 
 @transaction.atomic
-def update_report(form):
-    _lock_draft(form.instance)
+def update_report(form, user):
+    _lock_editable(form.instance, user)
     # update_fields so a status or total read before the lock is never written back.
     form.instance.save(update_fields=["title", "period_start", "period_end", "updated_at"])
 
 
 @transaction.atomic
-def save_line(report, form):
-    report = _lock_draft(report)
+def save_line(report, form, user):
+    report = _lock_editable(report, user)
     line = form.save(commit=False)
     line.report = report
     line.save()
@@ -48,8 +52,8 @@ def save_line(report, form):
 
 
 @transaction.atomic
-def delete_line(line):
-    report = _lock_draft(line.report)
+def delete_line(line, user):
+    report = _lock_editable(line.report, user)
     line.delete()
     _recalculate_total(report)
 

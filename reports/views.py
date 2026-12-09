@@ -39,14 +39,14 @@ def report_create(request):
 def report_edit(request, pk):
     report = get_report(request, pk)
     try:
-        services.check_draft(report)
+        services.check_editable(report, request.user)
     except RuleError as error:
         messages.error(request, error)
         return redirect(report)
     form = ReportForm(request.POST or None, instance=report)
     if form.is_valid():
         try:
-            services.update_report(form)
+            services.update_report(form, request.user)
         except RuleError as error:
             messages.error(request, error)
         return redirect(report)
@@ -54,7 +54,12 @@ def report_edit(request, pk):
 
 
 def render_detail(request, report, line_form):
-    context = {"report": report, "lines": report.lines.order_by("date", "pk"), "line_form": line_form}
+    context = {
+        "report": report,
+        "is_owner": report.owner_id == request.user.pk,
+        "lines": report.lines.order_by("date", "pk"),
+        "line_form": line_form,
+    }
     return render(request, "reports/report_detail.html", context)
 
 
@@ -93,7 +98,7 @@ def line_add(request, pk):
     if not form.is_valid():
         return render_detail(request, report, form)
     try:
-        services.save_line(report, form)
+        services.save_line(report, form, request.user)
     except RuleError as error:
         messages.error(request, error)
     return redirect(report)
@@ -104,14 +109,14 @@ def line_edit(request, pk, line_pk):
     report = get_report(request, pk)
     line = get_object_or_404(ExpenseLine, pk=line_pk, report=report)
     try:
-        services.check_draft(report)
+        services.check_editable(report, request.user)
     except RuleError as error:
         messages.error(request, error)
         return redirect(report)
     form = LineForm(request.POST or None, instance=line)
     if form.is_valid():
         try:
-            services.save_line(report, form)
+            services.save_line(report, form, request.user)
         except RuleError as error:
             messages.error(request, error)
         return redirect(report)
@@ -124,7 +129,7 @@ def line_delete(request, pk, line_pk):
     report = get_report(request, pk)
     line = get_object_or_404(ExpenseLine, pk=line_pk, report=report)
     try:
-        services.delete_line(line)
+        services.delete_line(line, request.user)
     except RuleError as error:
         messages.error(request, error)
     return redirect(report)
