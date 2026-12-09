@@ -152,3 +152,11 @@ def transition(report, action, user, reason=None):
         report=report, actor=user, action=action, from_status=from_status, to_status=to_status, body=reason or None
     )
     return report
+
+
+def add_comment(report, user, body):
+    if not visible_reports(user).filter(pk=report.pk).exists():
+        raise RuleError("You can't comment on this report.", "not_visible")
+    if not body.strip():
+        raise RuleError("A comment can't be empty.", "comment_required")
+    ReportEvent.objects.create(report=report, actor=user, action=Action.COMMENT, body=body.strip())

@@ -33,6 +33,35 @@
   </div>
 </div>
 
+<div class="d-flex flex-wrap gap-2 mb-4">
+  {% if is_owner and report.status == "draft" %}
+    <form method="post" action="{% url 'report_transition' report.pk %}">
+      {% csrf_token %}
+      <button type="submit" name="action" value="submit" class="btn btn-primary">Submit for approval</button>
+    </form>
+  {% endif %}
+  {% if can_decide %}
+    <form method="post" action="{% url 'report_transition' report.pk %}">
+      {% csrf_token %}
+      <button type="submit" name="action" value="approve" class="btn btn-success">Approve</button>
+    </form>
+    <form method="post" action="{% url 'report_transition' report.pk %}" class="d-flex gap-2">
+      {% csrf_token %}
+      <input type="text" name="reason" class="form-control" placeholder="Reason for rejecting" required>
+      <button type="submit" name="action" value="reject" class="btn btn-outline-danger">Reject</button>
+    </form>
+  {% endif %}
+  {% if can_mark_paid %}
+    <form method="post" action="{% url 'report_transition' report.pk %}">
+      {% csrf_token %}
+      <button type="submit" name="action" value="mark_paid" class="btn btn-success">Mark paid</button>
+    </form>
+  {% endif %}
+  {% if report.status == "submitted" and is_owner and user.is_approver %}
+    <span class="text-body-secondary align-self-center">This is your own report, so another approver must decide it.</span>
+  {% endif %}
+</div>
+
 <div class="mb-4">
   <h2 class="h5">Approvers</h2>
   {% if is_owner and report.status == "draft" %}
@@ -108,4 +137,25 @@
     </form>
   {% endif %}
 </div>
+
+<h2 class="h5 mt-4">Timeline</h2>
+<ul class="list-group mb-3">
+  {% for event in events %}
+    <li class="list-group-item">
+      <div class="small text-body-secondary">{{ event.created_at }} · {{ event.actor.full_name }}</div>
+      <strong>{{ event.get_action_display }}</strong>
+      {% if event.from_status %}· {{ event.get_from_status_display }} → {{ event.get_to_status_display }}{% endif %}
+      {% if event.body %}<div>{{ event.body|linebreaksbr }}</div>{% endif %}
+    </li>
+  {% empty %}
+    <li class="list-group-item text-body-secondary">Nothing has happened yet.</li>
+  {% endfor %}
+</ul>
+
+<form method="post" action="{% url 'report_comment' report.pk %}" class="mb-4">
+  {% csrf_token %}
+  <label for="comment" class="form-label">Add a comment</label>
+  <textarea id="comment" name="body" class="form-control mb-2" rows="2" required></textarea>
+  <button type="submit" class="btn btn-outline-primary btn-sm">Comment</button>
+</form>
 {% endblock %}

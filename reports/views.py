@@ -5,7 +5,7 @@ from django.views.decorators.http import require_POST
 
 from . import services
 from .forms import ApproversForm, LineForm, ReportForm
-from .models import ExpenseLine
+from .models import ExpenseLine, Status
 from .services import RuleError
 
 
@@ -54,14 +54,20 @@ def report_edit(request, pk):
 
 
 def render_detail(request, report, line_form):
+    user = request.user
+    is_owner = report.owner_id == user.pk
     approvers = report.approvers.order_by("full_name")
+    # Buttons only; transition() makes the real checks.
     context = {
         "report": report,
-        "is_owner": report.owner_id == request.user.pk,
+        "is_owner": is_owner,
+        "can_decide": report.status == Status.SUBMITTED and user.is_approver and not is_owner and user in approvers,
+        "can_mark_paid": report.status == Status.APPROVED and user.is_approver and not is_owner,
         "lines": report.lines.order_by("date", "pk"),
         "line_form": line_form,
         "approvers": approvers,
         "approvers_form": ApproversForm(owner=report.owner, initial={"approvers": approvers}),
+        "events": report.events.select_related("actor").order_by("created_at", "pk"),
     }
     return render(request, "reports/report_detail.html", context)
 
@@ -88,6 +94,28 @@ def report_restore(request, pk):
     report = get_report(request, pk)
     try:
         services.restore_report(report, request.user)
+    except RuleError as error:
+        messages.error(request, error)
+    return redirect(report)
+
+
+@login_required
+@require_POST
+def report_transition(request, pk):
+    report = get_report(request, pk)
+    try:
+        services.transition(report, request.POST.get("action"), request.user, request.POST.get("reason"))
+    except RuleError as error:
+        messages.error(request, error)
+    return redirect(report)
+
+
+@login_required
+@require_POST
+def report_comment(request, pk):
+    report = get_report(request, pk)
+    try:
+        services.add_comment(report, request.user, request.POST.get("body", ""))
     except RuleError as error:
         messages.error(request, error)
     return redirect(report)

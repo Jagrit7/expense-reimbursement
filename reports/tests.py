@@ -379,3 +379,58 @@ class AssignApproverTests(TestCase):
         Report.objects.filter(pk=self.report.pk).update(status="submitted")
         self.assertContains(self.assign(self.approver), "only be changed while it is a draft")
         self.assertFalse(self.report.approvers.exists())
+
+
+class WorkflowViewTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user("owner@example.com", "pw", full_name="Owner")
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.report = Report.objects.create(
+            owner=cls.owner, title="Trip", period_start=datetime.date(2026, 1, 1), period_end=datetime.date(2026, 1, 5)
+        )
+        ExpenseLine.objects.create(
+            report=cls.report, date=datetime.date(2026, 1, 2), amount_cents=1000, category="meals", description="Lunch"
+        )
+        ReportApprover.objects.create(report=cls.report, approver=cls.approver)
+
+    def post(self, user, name, data):
+        self.client.force_login(user)
+        return self.client.post(reverse(name, args=[self.report.pk]), data, follow=True)
+
+    def test_reject_then_edit_and_resubmit(self):
+        self.post(self.owner, "report_transition", {"action": "submit"})
+        response = self.post(self.approver, "report_transition", {"action": "reject", "reason": "Missing receipt"})
+        self.assertEqual(response.status_code, 404)  # back in Draft, so hidden from the approver again
+        self.client.force_login(self.owner)
+        response = self.client.get(self.report.get_absolute_url())
+        self.assertContains(response, "Missing receipt")
+        self.assertContains(response, "Submitted → Draft")
+        self.post(self.owner, "report_edit", {"title": "Trip v2", "period_start": "2026-01-01", "period_end": "2026-01-05"})
+        self.post(self.owner, "report_transition", {"action": "submit"})
+        self.report.refresh_from_db()
+        self.assertEqual((self.report.title, self.report.status), ("Trip v2", "submitted"))
+
+    def test_refusal_is_shown(self):
+        response = self.post(self.approver, "report_transition", {"action": "approve"})
+        self.assertEqual(response.status_code, 404)
+        Report.objects.filter(pk=self.report.pk).update(status="approved")
+        response = self.post(self.approver, "report_transition", {"action": "reject", "reason": "No"})
+        self.assertContains(response, "Only submitted reports can be rejected — this one is approved.")
+
+    def test_owner_and_visible_approver_can_comment(self):
+        self.post(self.owner, "report_comment", {"body": "Receipts attached"})
+        Report.objects.filter(pk=self.report.pk).update(status="submitted")
+        response = self.post(self.approver, "report_comment", {"body": "Thanks"})
+        self.assertContains(response, "Receipts attached")
+        self.assertContains(response, "Thanks")
+        self.assertEqual(self.report.events.filter(action="comment").count(), 2)
+
+    def test_comment_refused_when_blank_or_not_visible(self):
+        response = self.post(self.owner, "report_comment", {"body": "   "})
+        self.assertContains(response, "A comment can&#x27;t be empty.")
+        self.assertEqual(self.post(self.approver, "report_comment", {"body": "Hi"}).status_code, 404)
+        with self.assertRaises(RuleError) as caught:
+            services.add_comment(self.report, self.approver, "Hi")
+        self.assertEqual(caught.exception.code, "not_visible")
+        self.assertFalse(self.report.events.exists())
