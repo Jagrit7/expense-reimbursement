@@ -1,7 +1,8 @@
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 
-from .models import Report, Status
+from .models import Action, Report, ReportEvent, Status
 
 
 class RuleError(Exception):
@@ -55,3 +56,31 @@ def _recalculate_total(report):
     report.total_cents = report.lines.aggregate(total=Sum("amount_cents"))["total"] or 0
     report.save(update_fields=["total_cents", "updated_at"])
 
+
+def _lock_for_archiving(report, user):
+    report = _lock(report)
+    if report.owner_id != user.pk:
+        raise RuleError("Only the report's owner can archive or restore it.")
+    if report.status == Status.SUBMITTED:
+        raise RuleError("A submitted report can't be archived or restored while it awaits a decision.")
+    return report
+
+
+@transaction.atomic
+def archive_report(report, user):
+    report = _lock_for_archiving(report, user)
+    if report.archived_at:
+        raise RuleError("This report is already archived.")
+    report.archived_at = timezone.now()
+    report.save(update_fields=["archived_at", "updated_at"])
+    ReportEvent.objects.create(report=report, actor=user, action=Action.ARCHIVE)
+
+
+@transaction.atomic
+def restore_report(report, user):
+    report = _lock_for_archiving(report, user)
+    if not report.archived_at:
+        raise RuleError("This report isn't archived.")
+    report.archived_at = None
+    report.save(update_fields=["archived_at", "updated_at"])
+    ReportEvent.objects.create(report=report, actor=user, action=Action.RESTORE)

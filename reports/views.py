@@ -65,6 +65,28 @@ def report_detail(request, pk):
 
 @login_required
 @require_POST
+def report_archive(request, pk):
+    report = get_report(request, pk)
+    try:
+        services.archive_report(report, request.user)
+    except RuleError as error:
+        messages.error(request, error)
+    return redirect(report)
+
+
+@login_required
+@require_POST
+def report_restore(request, pk):
+    report = get_report(request, pk)
+    try:
+        services.restore_report(report, request.user)
+    except RuleError as error:
+        messages.error(request, error)
+    return redirect(report)
+
+
+@login_required
+@require_POST
 def line_add(request, pk):
     report = get_report(request, pk)
     form = LineForm(request.POST)

@@ -102,7 +102,7 @@ class OwnerViewTests(TestCase):
         for name, args in [("report_detail", []), ("report_edit", []), ("line_edit", [self.line.pk])]:
             with self.subTest(name=name):
                 self.assertEqual(self.client.get(self.url(name, *args)).status_code, 404)
-        for name, args in [("line_add", []), ("line_delete", [self.line.pk])]:
+        for name, args in [("line_add", []), ("line_delete", [self.line.pk]), ("report_archive", [])]:
             with self.subTest(name=name):
                 self.assertEqual(self.client.post(self.url(name, *args), self.line_data()).status_code, 404)
         self.assertEqual(list(self.report.lines.all()), [self.line])
@@ -151,3 +151,31 @@ class OwnerViewTests(TestCase):
                 self.assertTrue(response.context["line_form"].errors["amount"])
         self.assertEqual(self.report.lines.count(), 2)
 
+
+class ArchiveTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user("owner@example.com", "pw", full_name="Owner")
+        cls.report = Report.objects.create(
+            owner=cls.owner, title="Trip", period_start=datetime.date(2026, 1, 1), period_end=datetime.date(2026, 1, 5)
+        )
+
+    def setUp(self):
+        self.client.force_login(self.owner)
+
+    def test_archive_and_restore_write_events(self):
+        self.client.post(reverse("report_archive", args=[self.report.pk]))
+        self.assertNotContains(self.client.get(reverse("report_list")), "Trip")
+        self.assertContains(self.client.get(reverse("report_list") + "?archived=1"), "Trip")
+        self.client.post(reverse("report_restore", args=[self.report.pk]))
+        self.assertContains(self.client.get(reverse("report_list")), "Trip")
+        actions = list(self.report.events.order_by("pk").values_list("action", "actor", "to_status"))
+        self.assertEqual(actions, [("archive", self.owner.pk, None), ("restore", self.owner.pk, None)])
+
+    def test_refused_while_submitted(self):
+        Report.objects.filter(pk=self.report.pk).update(status="submitted")
+        response = self.client.post(reverse("report_archive", args=[self.report.pk]), follow=True)
+        self.assertContains(response, "can&#x27;t be archived")
+        self.report.refresh_from_db()
+        self.assertIsNone(self.report.archived_at)
+        self.assertFalse(self.report.events.exists())
