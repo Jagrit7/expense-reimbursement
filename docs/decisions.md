@@ -161,6 +161,10 @@ below, not necessarily the last one; add a **Later reversed:** line to whichever
 - Categories: Travel, Meals, Lodging, Supplies, Transport, Other.
 - One currency, with amounts stored as integer cents (multi-currency is a stretch goal).
 - "This week" starts Monday, UTC.
+- The dashboard shows only what the viewer can see: an employee's figures cover their own reports,
+  an approver's cover their own plus everyone's non-draft reports. Archived reports count everywhere
+  on it, so the category totals add up to the status totals. The category breakdown comes from
+  expense lines, because reports have no category of their own.
 - Dismissing a stale alert hides it only for the approver who dismissed it, and only for that
   submission: a resubmitted report starts with a fresh alert.
 - The owner or an approver can comment, but only on reports they can see, so approvers can't comment
