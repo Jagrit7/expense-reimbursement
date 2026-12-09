@@ -559,3 +559,49 @@ class ReportListTests(TestCase):
     def test_bad_page_falls_back(self):
         self.assertEqual(self.titles(page="x"), self.titles())
         self.assertEqual(self.titles(page="999"), self.titles())
+
+
+class BulkTransitionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.employee = User.objects.create_user("employee@example.com", "pw", full_name="Employee")
+        dates = {"period_start": datetime.date(2026, 1, 1), "period_end": datetime.date(2026, 1, 5)}
+        cls.valid = Report.objects.create(owner=cls.employee, title="Valid", status="submitted", **dates)
+        cls.own = Report.objects.create(owner=cls.approver, title="Own", status="submitted", **dates)
+        cls.unassigned = Report.objects.create(owner=cls.employee, title="Unassigned", status="submitted", **dates)
+        cls.approved = Report.objects.create(owner=cls.employee, title="Approved", status="approved", **dates)
+        cls.draft = Report.objects.create(owner=cls.employee, title="Draft", **dates)
+        for report in [cls.valid, cls.approved, cls.draft]:
+            ReportApprover.objects.create(report=report, approver=cls.approver)
+
+    def codes(self, results):
+        return {pk: error.code if error else "ok" for pk, report, error in results}
+
+    def test_each_report_is_decided_on_its_own(self):
+        missing = self.draft.pk + 100
+        ids = [self.valid.pk, self.own.pk, self.unassigned.pk, self.approved.pk, self.draft.pk, missing]
+        results = services.bulk_transition(ids, "approve", self.approver)
+        self.assertEqual(self.codes(results), {
+            self.valid.pk: "ok",
+            self.own.pk: "own_report",
+            self.unassigned.pk: "not_assigned",
+            self.approved.pk: "wrong_status",
+            self.draft.pk: "not_found",
+            missing: "not_found",
+        })
+        statuses = dict(Report.objects.values_list("title", "status"))
+        self.assertEqual(statuses, {
+            "Valid": "approved", "Own": "submitted", "Unassigned": "submitted", "Approved": "approved", "Draft": "draft",
+        })
+        self.assertEqual(list(ReportEvent.objects.values_list("report", "action")), [(self.valid.pk, "approve")])
+
+    def test_bulk_reject_records_the_reason(self):
+        results = services.bulk_transition([self.valid.pk], "reject", self.approver, "Missing receipts")
+        self.assertEqual(self.codes(results), {self.valid.pk: "ok"})
+        self.assertEqual(self.valid.events.get().body, "Missing receipts")
+
+    def test_bulk_reject_needs_a_reason(self):
+        results = services.bulk_transition([self.valid.pk], "reject", self.approver, "  ")
+        self.assertEqual(self.codes(results), {self.valid.pk: "reason_required"})
+        self.assertFalse(ReportEvent.objects.exists())

@@ -159,6 +159,23 @@ def transition(report, action, user, reason=None):
     return report
 
 
+def bulk_transition(report_ids, action, user, reason=None):
+    # Not atomic as a whole: each transition() commits on its own, so one refusal never undoes the others.
+    reports = visible_reports(user).in_bulk(report_ids)
+    results = []
+    for pk in report_ids:
+        report = reports.get(pk)
+        try:
+            if report is None:
+                raise RuleError("This report was not found.", "not_found")
+            transition(report, action, user, reason)
+            error = None
+        except RuleError as refusal:
+            error = refusal
+        results.append((pk, report, error))
+    return results
+
+
 def add_comment(report, user, body):
     if not visible_reports(user).filter(pk=report.pk).exists():
         raise RuleError("You can't comment on this report.", "not_visible")
