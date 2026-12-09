@@ -10,3 +10,18 @@ venv/
 .env.*.local
 *.log
 .DS_Store
+
+# Python / Django
+*.py[cod]
+.venv/
+env/
+db.sqlite3
+staticfiles/
+media/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors
+.idea/
+.vscode/
