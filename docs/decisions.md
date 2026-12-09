@@ -98,6 +98,16 @@ below, not necessarily the last one; add a **Later reversed:** line to whichever
   trigger makes it a property of the data itself. The FKs pointing at the timeline use ON DELETE
   PROTECT, so deleting a user or report fails loudly instead of trying to cascade into history.
 
+## Decision 9 — Postgres in Docker for local development
+
+- **Chose:** a Postgres container (`docker-compose.yml`, port 5433 because a native Postgres already
+  uses 5432 on my machine); the Django app itself runs directly on the host.
+- **Rejected:** SQLite locally (the timeline trigger and several checks are Postgres-specific, so
+  local behaviour would differ from production), and a Neon dev branch (needs the internet and the
+  account before any code exists).
+- **Why:** local development should run the same database engine as production, so the database
+  rules are tested where they actually live.
+
 ## Smaller rules adopted (filling gaps the brief leaves open)
 
 - An approver can't mark their own report Paid. This is required by goal 1 ("never their own").

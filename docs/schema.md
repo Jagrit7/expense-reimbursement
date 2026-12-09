@@ -16,7 +16,7 @@ the login.
 | Column | Type | Constraints |
 |--------|------|-------------|
 | id | bigint | PK |
-| email | varchar(254) | NOT NULL, **unique case-insensitively** (`UNIQUE (lower(email))`) |
+| email | varchar(254) | NOT NULL, **unique case-insensitively** (`UNIQUE (lower(email))`). Django also requires a plain `unique=True` on the login field, so a redundant case-sensitive index exists too |
 | password | varchar(128) | NOT NULL; Django password hash, never plain text |
 | full_name | varchar(150) | NOT NULL |
 | role | varchar(16) | NOT NULL, CHECK in (`employee`, `approver`) |
@@ -65,7 +65,8 @@ A line's date is not required to fall inside the report's period; the brief does
 | approver_id | bigint | FK → users, NOT NULL |
 | assigned_at | timestamptz | NOT NULL |
 
-`UNIQUE (report_id, approver_id)`.
+`UNIQUE (report_id, approver_id)`. Both FKs are ON DELETE PROTECT, as are the FKs in
+`alert_dismissals`: users and reports are never deleted, so nothing should cascade.
 
 ### report_events (the timeline, append-only)
 
@@ -84,12 +85,15 @@ query.
 | created_at | timestamptz | NOT NULL |
 
 Checks:
-- `action NOT IN ('reject','comment') OR (body IS NOT NULL AND btrim(body) <> '')`. A reason or
-  comment is required. The explicit `IS NOT NULL` matters: a NULL body would otherwise make the check
-  evaluate to NULL, which Postgres treats as passing.
+- `action NOT IN ('reject','comment') OR (body IS NOT NULL AND body !~ '^\s*$')`. A reason or
+  comment is required and can't be only whitespace (spaces, tabs or newlines). The explicit
+  `IS NOT NULL` matters: a NULL body would otherwise make the check evaluate to NULL, which Postgres
+  treats as passing.
 - `action IN ('comment','archive','restore') OR (from_status IS NOT NULL AND to_status IS NOT NULL)`.
   Every status change records both the old and new status.
 - **A Postgres trigger rejects every UPDATE, DELETE and TRUNCATE** on this table (Decision 8).
+  Django surfaces the trigger's error as `ProgrammingError`, not `IntegrityError`. Because of the
+  TRUNCATE block, `manage.py flush` and `TransactionTestCase` don't work; tests use `TestCase`.
 
 ### alert_dismissals
 

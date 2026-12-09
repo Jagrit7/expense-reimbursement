@@ -198,3 +198,45 @@ first draft:
 It also added a check that every status-change event records both the old and new status (goal 9),
 and noted that the dashboard's "by category" breakdown has to come from lines, since reports have no
 category.
+
+## 8. Planning the build and running it through agents
+
+### Prompt
+
+> ok now first divide the work into phases
+
+> ok now what if I want to finish all of this ASAP (no cutting) can this project be completed in
+> this sesssion alone or how many sessions would it take
+
+> can we do the work parallely like you can start multiple sessions parallely would that be good
+
+> ok skip the plan I will see in how many sessions to divide but I just want you to start a seperate
+> session for each phase/feature and keep this as an orchaestrator session and commit at each
+> meaningful point
+
+> go with docker and start phase 1
+
+> do we need these in phase cant we deploy at last
+
+> ok I want you to start the next phase when it finishes and keep doing that until session usage
+> reaches 90 prcent dont push above it
+
+### What you got
+
+It proposed eight build phases in dependency order. It also argued against running phases in
+parallel: they share files and depend on each other, and the slow part is my review, not code
+generation. The setup it agreed to has this session acting as an orchestrator that briefs one agent
+per phase, in sequence. Each brief restates my rules (code style, plain commit messages, follow
+`docs/schema.md`). The orchestrator checks the result and runs the tests before anything is pushed.
+Deploying moved to the last phase, with a push to GitHub after each phase as a backup. It said it
+can't read my usage meter, so I have to tell it when to stop.
+
+### What you corrected
+
+I rejected parallel agents after its explanation, and I moved deployment from phase 1 to the end. My
+review of the phase 1 agent's output (12/12 tests passing, clean checks) found four small deviations
+from the schema doc. The schema doc was updated to match:
+- a redundant case-sensitive email index that Django requires,
+- a regex in place of `btrim` for the blank-body check,
+- PROTECT on the approver and dismissal links,
+- the trigger raising `ProgrammingError`.
