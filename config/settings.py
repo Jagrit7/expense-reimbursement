@@ -53,7 +53,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {
     "default": dj_database_url.config(
-        default="postgres://expenses:expenses@localhost:5432/expenses",
+        default="postgres://expenses:expenses@localhost:5433/expenses",
         conn_max_age=600,
     )
 }
@@ -78,3 +78,5 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
+
+AUTH_USER_MODEL = "accounts.User"
