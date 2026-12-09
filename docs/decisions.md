@@ -119,11 +119,28 @@ below, not necessarily the last one; add a **Later reversed:** line to whichever
   arriving together could both pass their status check. The admin's expense-line screen is read-only
   for the same reason: editing a line there would skip the total recalculation and the draft-only rule.
 
+## Decision 11 — One transition function, checking who before what
+
+- **Chose:** a single `transition(report, action, user, reason)` driven by a `MOVES` table (action →
+  required status, new status). It checks who may act (owner, approver role, not own report,
+  assigned) *before* checking the status, and every refusal carries a short code (`own_report`,
+  `not_assigned`, `wrong_status`, ...) as well as a message.
+- **Rejected:** a separate view or function per action, and checking the status first.
+- **Why:** goals 4 and 7 need exactly the same rules, and one function means bulk actions can't drift
+  from single actions. Checking who first means a bulk result can say "this was your own report" even
+  when the status is also wrong, which is exactly what goal 7 asks to be named. The codes let bulk
+  results be grouped without parsing messages.
+
 ## Smaller rules adopted (filling gaps the brief leaves open)
 
 - An approver can't mark their own report Paid. This is required by goal 1 ("never their own").
 - Approvers see other people's reports once submitted (Submitted, Approved, Paid), never their Drafts.
-- The owner assigns approvers when submitting and must pick at least one (see Decision 5).
+- The owner assigns approvers on the report page at any time while it is Draft; submitting is
+  refused until at least one is assigned (see Decision 5). Only users with the approver role, never
+  the owner.
+- Submitting also needs at least one expense line, and an archived report must be restored first.
+- An approved report that the owner archived can still be marked Paid: archiving only hides it from
+  the owner's default list, and the company still owes the money.
 - Only the owner archives or restores a report, and not while it is Submitted, so a report can't be
   hidden from its approvers mid-review.
 - Stale alert after more than 3 days in Submitted. A dismissed alert returns 2 days later if the
