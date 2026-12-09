@@ -108,6 +108,17 @@ below, not necessarily the last one; add a **Later reversed:** line to whichever
 - **Why:** local development should run the same database engine as production, so the database
   rules are tested where they actually live.
 
+## Decision 10 — Write rules in one services module, each write under a row lock
+
+- **Chose:** views stay thin and call `reports/services.py`, where every write locks the report row
+  (`select_for_update`), checks the rule, writes, and recalculates the total or records the timeline
+  event, all in one transaction. A refusal raises `RuleError`, which views show as a message.
+- **Rejected:** checks inside each view, and checks without a lock.
+- **Why:** the same rules ("only while Draft", "only the owner") are needed by several views now and
+  by bulk actions later, so they live in one place. Without the lock, a submit and a line edit
+  arriving together could both pass their status check. The admin's expense-line screen is read-only
+  for the same reason: editing a line there would skip the total recalculation and the draft-only rule.
+
 ## Smaller rules adopted (filling gaps the brief leaves open)
 
 - An approver can't mark their own report Paid. This is required by goal 1 ("never their own").
