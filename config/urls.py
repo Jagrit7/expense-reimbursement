@@ -7,6 +7,8 @@ from reports import views
 urlpatterns = [
     path("", views.home, name="home"),
     path("reports/", views.report_list, name="report_list"),
+    path("queue/", views.approval_queue, name="approval_queue"),
+    path("queue/assigned/", views.assigned_to_me, name="assigned_to_me"),
     path("reports/new/", views.report_create, name="report_create"),
     path("reports/<int:pk>/", views.report_detail, name="report_detail"),
     path("reports/<int:pk>/edit/", views.report_edit, name="report_edit"),

@@ -1,11 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from . import services
 from .forms import ApproversForm, LineForm, ReportForm
-from .models import ExpenseLine, Status
+from .models import ExpenseLine, Report, Status
 from .services import RuleError
 
 
@@ -23,6 +24,23 @@ def report_list(request):
     show_archived = request.GET.get("archived") == "1"
     reports = request.user.owned_reports.filter(archived_at__isnull=not show_archived).order_by("-created_at")
     return render(request, "reports/report_list.html", {"reports": reports, "show_archived": show_archived})
+
+
+@login_required
+def approval_queue(request):
+    return render_queue(request, "Approval queue", Report.objects.all())
+
+
+@login_required
+def assigned_to_me(request):
+    return render_queue(request, "Assigned to me", request.user.assigned_reports.all())
+
+
+def render_queue(request, title, reports):
+    if not request.user.is_approver:
+        raise PermissionDenied
+    reports = reports.filter(status=Status.SUBMITTED).select_related("owner").order_by("submitted_at", "pk")
+    return render(request, "reports/queue.html", {"title": title, "reports": reports})
 
 
 @login_required

@@ -434,3 +434,34 @@ class WorkflowViewTests(TestCase):
             services.add_comment(self.report, self.approver, "Hi")
         self.assertEqual(caught.exception.code, "not_visible")
         self.assertFalse(self.report.events.exists())
+
+
+class QueueTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.employee = User.objects.create_user("employee@example.com", "pw", full_name="Employee")
+        dates = {"period_start": datetime.date(2026, 1, 1), "period_end": datetime.date(2026, 1, 5)}
+        cls.assigned = Report.objects.create(owner=cls.employee, title="Assigned trip", status="submitted", **dates)
+        ReportApprover.objects.create(report=cls.assigned, approver=cls.approver)
+        Report.objects.create(owner=cls.employee, title="Other trip", status="submitted", **dates)
+        Report.objects.create(owner=cls.approver, title="My own trip", status="submitted", **dates)
+        Report.objects.create(owner=cls.employee, title="Draft trip", **dates)
+
+    def test_queue_shows_all_submitted_and_marks_own(self):
+        self.client.force_login(self.approver)
+        response = self.client.get(reverse("approval_queue"))
+        self.assertEqual([r.title for r in response.context["reports"]], ["Assigned trip", "Other trip", "My own trip"])
+        self.assertContains(response, "Your report: another approver decides", count=1)
+
+    def test_assigned_shows_only_mine(self):
+        self.client.force_login(self.approver)
+        response = self.client.get(reverse("assigned_to_me"))
+        self.assertEqual(list(response.context["reports"]), [self.assigned])
+
+    def test_employees_get_403(self):
+        self.client.force_login(self.employee)
+        for name in ["approval_queue", "assigned_to_me"]:
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("home")), "Approval queue")

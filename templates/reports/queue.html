@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-3">{{ title }}</h1>
+
+{% if reports %}
+  <table class="table align-middle">
+    <thead>
+      <tr><th>Title</th><th>Owner</th><th>Submitted</th><th class="text-end">Total</th></tr>
+    </thead>
+    <tbody>
+      {% for report in reports %}
+        <tr>
+          <td>
+            <a href="{{ report.get_absolute_url }}">{{ report.title }}</a>
+            {% if report.owner_id == user.pk %}<span class="badge text-bg-secondary">Your report: another approver decides</span>{% endif %}
+          </td>
+          <td>{{ report.owner.full_name }}</td>
+          <td>{{ report.submitted_at }}</td>
+          <td class="text-end">{{ report.total_cents|money }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="text-body-secondary">Nothing is waiting for a decision.</p>
+{% endif %}
+{% endblock %}
