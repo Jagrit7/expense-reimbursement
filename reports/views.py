@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import services
+from .dashboard import dashboard
 from .forms import ApproversForm, LineForm, ReportFilterForm, ReportForm
 from .models import Action, ExpenseLine, Report, Status
 from .services import RuleError
@@ -18,7 +19,7 @@ from .services import RuleError
 
 @login_required
 def home(request):
-    return render(request, "home.html")
+    return render(request, "home.html", dashboard(request.user))
 
 
 def get_report(request, pk):

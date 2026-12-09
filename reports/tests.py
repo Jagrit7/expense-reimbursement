@@ -739,3 +739,8 @@ class DashboardTests(TestCase):
         self.assertEqual(paid_per_week[0][0], (self.this_week - datetime.timedelta(weeks=7)).date())
         self.assertEqual([total for _, total in paid_per_week], [0, 0, 0, 0, 1600, 0, 0, 800])
 
+    def test_home_shows_dashboard(self):
+        self.client.force_login(self.employee)
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "Awaiting approval")
+        self.assertContains(response, '<script id="paid-per-week" type="application/json">')

@@ -1,6 +1,76 @@
 {% extends "base.html" %}
+{% load money %}
+
+{% block title %}Dashboard{% endblock %}
 
 {% block content %}
-<h1 class="h3">Hello, {{ user.full_name }}</h1>
-<p><a href="{% url 'report_list' %}">Go to reports</a></p>
+<h1 class="h3 mb-3">Dashboard</h1>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-lg-3">
+    <div class="card"><div class="card-body">
+      <div class="text-body-secondary">Awaiting approval</div>
+      <div class="fs-3">{{ awaiting_approval }}</div>
+    </div></div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="card"><div class="card-body">
+      <div class="text-body-secondary">Reimbursements due</div>
+      <div class="fs-3">{{ reimbursements_due_cents|money }}</div>
+    </div></div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="card"><div class="card-body">
+      <div class="text-body-secondary">Approved this week</div>
+      <div class="fs-3">{{ approved_this_week }}</div>
+    </div></div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="card"><div class="card-body">
+      <div class="text-body-secondary">Paid this week</div>
+      <div class="fs-3">{{ paid_this_week }}</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <h2 class="h5">Reports by status</h2>
+    <table class="table">
+      <thead><tr><th>Status</th><th class="text-end">Reports</th><th class="text-end">Total</th></tr></thead>
+      <tbody>
+        {% for row in by_status.values %}
+          <tr><td>{{ row.label }}</td><td class="text-end">{{ row.count }}</td><td class="text-end">{{ row.total_cents|money }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="col-lg-6">
+    <h2 class="h5">Expenses by category</h2>
+    <table class="table">
+      <thead><tr><th>Category</th><th class="text-end">Lines</th><th class="text-end">Total</th></tr></thead>
+      <tbody>
+        {% for row in by_category.values %}
+          <tr><td>{{ row.label }}</td><td class="text-end">{{ row.count }}</td><td class="text-end">{{ row.total_cents|money }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 class="h5">Paid per week, last eight weeks</h2>
+<canvas id="paid-chart" role="img" aria-label="Bar chart of reimbursements paid per week over the last eight weeks"></canvas>
+{{ paid_per_week|json_script:"paid-per-week" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+<script>
+  const weeks = JSON.parse(document.getElementById("paid-per-week").textContent);
+  new Chart(document.getElementById("paid-chart"), {
+    type: "bar",
+    data: {
+      labels: weeks.map(([week]) => "Week of " + week),
+      datasets: [{label: "Paid ($)", data: weeks.map(([, cents]) => cents / 100)}],
+    },
+    options: {plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true}}},
+  });
+</script>
 {% endblock %}

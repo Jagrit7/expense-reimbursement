@@ -26,4 +26,4 @@ class LoginTests(TestCase):
         response = self.client.post(
             reverse("login"), {"username": "Ann@Example.com", "password": "a-long-password"}, follow=True
         )
-        self.assertContains(response, "Hello, Ann")
+        self.assertContains(response, "Ann (Employee)")
