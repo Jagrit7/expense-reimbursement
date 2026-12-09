@@ -465,3 +465,83 @@ class QueueTests(TestCase):
             with self.subTest(name=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 403)
         self.assertNotContains(self.client.get(reverse("home")), "Approval queue")
+
+
+class ReportListTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.second = User.objects.create_user("second@example.com", "pw", full_name="Second", role="approver")
+        cls.alice = User.objects.create_user("alice@example.com", "pw", full_name="Alice")
+        cls.bob = User.objects.create_user("bob@example.com", "pw", full_name="Bob")
+        dates = {"period_start": datetime.date(2026, 1, 1), "period_end": datetime.date(2026, 1, 5)}
+        submitted = timezone.now()
+
+        def report(owner, title, status, total, days_ago=None):
+            submitted_at = submitted - datetime.timedelta(days=days_ago) if days_ago is not None else None
+            return Report.objects.create(
+                owner=owner, title=title, status=status, total_cents=total, submitted_at=submitted_at, **dates
+            )
+
+        cls.paid = report(cls.alice, "Berlin trip", "paid", 500, days_ago=9)
+        cls.submitted = report(cls.alice, "Client lunch", "submitted", 3000, days_ago=1)
+        cls.approved = report(cls.bob, "BERLIN conference", "approved", 2000, days_ago=5)
+        cls.draft = report(cls.bob, "Bob draft", "draft", 100)
+        ReportApprover.objects.create(report=cls.submitted, approver=cls.approver)
+        ReportApprover.objects.create(report=cls.submitted, approver=cls.second)
+        ReportApprover.objects.create(report=cls.approved, approver=cls.second)
+
+    def setUp(self):
+        self.client.force_login(self.approver)
+
+    def titles(self, **params):
+        response = self.client.get(reverse("report_list"), params)
+        self.assertEqual(response.status_code, 200)
+        return [report.title for report in response.context["reports"]]
+
+    def test_approver_sees_others_submitted_newest_first(self):
+        self.assertEqual(self.titles(), ["Client lunch", "BERLIN conference", "Berlin trip"])
+
+    def test_employee_sees_only_own_reports(self):
+        self.client.force_login(self.bob)
+        self.assertEqual(self.titles(), ["BERLIN conference", "Bob draft"])
+        self.assertEqual(self.titles(owner=self.alice.pk), ["BERLIN conference", "Bob draft"])
+        self.assertNotIn("owner", self.client.get(reverse("report_list")).context["form"].fields)
+
+    def test_owner_filter_never_shows_others_drafts(self):
+        self.assertEqual(self.titles(owner=self.bob.pk), ["BERLIN conference"])
+
+    def test_search_is_case_insensitive(self):
+        self.assertEqual(self.titles(q="berlin"), ["BERLIN conference", "Berlin trip"])
+
+    def test_filters(self):
+        self.assertEqual(self.titles(status="approved"), ["BERLIN conference"])
+        self.assertEqual(self.titles(owner=self.alice.pk), ["Client lunch", "Berlin trip"])
+        self.assertEqual(self.titles(approver=self.approver.pk), ["Client lunch"])
+
+    def test_approver_filter_does_not_duplicate_rows(self):
+        self.assertEqual(self.titles(approver=self.second.pk), ["Client lunch", "BERLIN conference"])
+
+    def test_archived_hidden_by_default(self):
+        Report.objects.filter(pk=self.paid.pk).update(archived_at=timezone.now())
+        self.assertNotIn("Berlin trip", self.titles())
+        self.assertEqual(self.titles(archived="1"), ["Berlin trip"])
+
+    def test_sorts(self):
+        self.assertEqual(self.titles(sort="submitted"), ["Berlin trip", "BERLIN conference", "Client lunch"])
+        self.assertEqual(self.titles(sort="-total"), ["Client lunch", "BERLIN conference", "Berlin trip"])
+        self.assertEqual(self.titles(sort="total"), ["Berlin trip", "BERLIN conference", "Client lunch"])
+
+    def test_status_sorts_in_lifecycle_order(self):
+        Report.objects.create(
+            owner=self.approver, title="My draft", period_start=datetime.date(2026, 1, 1), period_end=datetime.date(2026, 1, 5)
+        )
+        lifecycle = ["My draft", "Client lunch", "BERLIN conference", "Berlin trip"]
+        self.assertEqual(self.titles(sort="status"), lifecycle)
+        self.assertEqual(self.titles(sort="-status"), lifecycle[::-1])
+
+    def test_bad_values_are_ignored(self):
+        expected = self.titles()
+        for params in [{"sort": "owner__password"}, {"status": "lost"}, {"owner": "x"}, {"approver": "999999"}]:
+            with self.subTest(params=params):
+                self.assertEqual(self.titles(**params), expected)

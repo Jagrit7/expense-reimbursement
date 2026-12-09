@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from . import services
-from .forms import ApproversForm, LineForm, ReportForm
+from .forms import ApproversForm, LineForm, ReportFilterForm, ReportForm
 from .models import ExpenseLine, Report, Status
 from .services import RuleError
 
@@ -21,9 +21,8 @@ def get_report(request, pk):
 
 @login_required
 def report_list(request):
-    show_archived = request.GET.get("archived") == "1"
-    reports = request.user.owned_reports.filter(archived_at__isnull=not show_archived).order_by("-created_at")
-    return render(request, "reports/report_list.html", {"reports": reports, "show_archived": show_archived})
+    form = ReportFilterForm(request.GET, user=request.user)
+    return render(request, "reports/report_list.html", {"form": form, "reports": form.reports()})
 
 
 @login_required
