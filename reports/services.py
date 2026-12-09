@@ -149,7 +149,12 @@ def transition(report, action, user, reason=None):
     report.status = to_status
     report.save(update_fields=["status", "submitted_at", "updated_at"])
     ReportEvent.objects.create(
-        report=report, actor=user, action=action, from_status=from_status, to_status=to_status, body=reason or None
+        report=report,
+        actor=user,
+        action=action,
+        from_status=from_status,
+        to_status=to_status,
+        body=reason.strip() if action == Action.REJECT else None,
     )
     return report
 
