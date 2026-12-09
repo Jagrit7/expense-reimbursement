@@ -1,5 +1,6 @@
 import csv
 import datetime
+from unittest import mock
 
 from django.db import IntegrityError, ProgrammingError, transaction
 from django.test import TestCase
@@ -10,6 +11,7 @@ from accounts.models import User
 
 from .models import ExpenseLine, Report, ReportApprover, ReportEvent
 from . import services
+from .dashboard import dashboard, start_of_week
 from .services import RuleError, transition
 
 
@@ -656,3 +658,84 @@ class ReimbursementsCsvTests(TestCase):
     def test_employees_get_403(self):
         self.client.force_login(self.employee)
         self.assertEqual(self.client.get(reverse("reimbursements_csv")).status_code, 403)
+
+
+class DashboardTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.employee = User.objects.create_user("employee@example.com", "pw", full_name="Employee")
+        colleague = User.objects.create_user("colleague@example.com", "pw", full_name="Colleague", role="approver")
+        now = timezone.now()
+        cls.this_week = start_of_week(now)
+
+        cls.add_report(cls.employee, "draft", 100, "meals")
+        cls.add_report(cls.employee, "submitted", 200, "travel")
+        approved = cls.add_report(cls.employee, "approved", 400, "travel", archived_at=now)
+        cls.add_event(approved, "approve", now)
+        paid = cls.add_report(cls.employee, "paid", 800, "lodging")
+        cls.add_event(paid, "approve", cls.this_week - datetime.timedelta(seconds=1))
+        cls.add_event(paid, "mark_paid", now)
+        older = cls.add_report(cls.employee, "paid", 1600, "meals")
+        cls.add_event(older, "mark_paid", cls.this_week - datetime.timedelta(weeks=3))
+        too_old = cls.add_report(cls.employee, "paid", 3200, "other")
+        cls.add_event(too_old, "mark_paid", cls.this_week - datetime.timedelta(weeks=8))
+        cls.add_report(colleague, "draft", 6400, "meals")
+        cls.add_report(colleague, "submitted", 12800, "meals")
+
+    @classmethod
+    def add_report(cls, owner, status, cents, category, **fields):
+        report = Report.objects.create(
+            owner=owner, title="Trip", status=status, total_cents=cents,
+            period_start=datetime.date(2026, 1, 1), period_end=datetime.date(2026, 1, 5), **fields,
+        )
+        ExpenseLine.objects.create(
+            report=report, date=datetime.date(2026, 1, 2), amount_cents=cents, category=category, description="Cost"
+        )
+        return report
+
+    @classmethod
+    def add_event(cls, report, action, when):
+        from_status, to_status = {"approve": ("submitted", "approved"), "mark_paid": ("approved", "paid")}[action]
+        with mock.patch("django.utils.timezone.now", return_value=when):
+            ReportEvent.objects.create(
+                report=report, actor=cls.approver, action=action, from_status=from_status, to_status=to_status
+            )
+
+    def test_employee_headline_numbers(self):
+        data = dashboard(self.employee)
+        self.assertEqual(data["awaiting_approval"], 1)
+        self.assertEqual(data["reimbursements_due_cents"], 400)
+        self.assertEqual(data["approved_this_week"], 1)
+        self.assertEqual(data["paid_this_week"], 1)
+
+    def test_employee_status_breakdown_has_only_own_reports(self):
+        by_status = dashboard(self.employee)["by_status"]
+        self.assertEqual(
+            [(row["label"], row["count"], row["total_cents"]) for row in by_status.values()],
+            [("Draft", 1, 100), ("Submitted", 1, 200), ("Approved", 1, 400), ("Paid", 3, 5600)],
+        )
+
+    def test_approver_sees_others_non_draft_reports(self):
+        data = dashboard(self.approver)
+        self.assertEqual(data["awaiting_approval"], 2)
+        self.assertEqual(
+            [(row["count"], row["total_cents"]) for row in data["by_status"].values()],
+            [(0, 0), (2, 13000), (1, 400), (3, 5600)],
+        )
+
+    def test_category_breakdown(self):
+        by_category = dashboard(self.employee)["by_category"]
+        self.assertEqual(
+            {category: (row["count"], row["total_cents"]) for category, row in by_category.items()},
+            {
+                "travel": (2, 600), "meals": (2, 1700), "lodging": (1, 800),
+                "supplies": (0, 0), "transport": (0, 0), "other": (1, 3200),
+            },
+        )
+
+    def test_paid_per_week_covers_eight_weeks(self):
+        paid_per_week = dashboard(self.employee)["paid_per_week"]
+        self.assertEqual(paid_per_week[0][0], (self.this_week - datetime.timedelta(weeks=7)).date())
+        self.assertEqual([total for _, total in paid_per_week], [0, 0, 0, 0, 1600, 0, 0, 800])
+
