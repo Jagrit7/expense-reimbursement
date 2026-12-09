@@ -17,6 +17,11 @@
           {% if user.is_approver %}
             <li class="nav-item"><a class="nav-link" href="{% url 'approval_queue' %}">Approval queue</a></li>
             <li class="nav-item"><a class="nav-link" href="{% url 'assigned_to_me' %}">Assigned to me</a></li>
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'alert_list' %}">Alerts
+                {% if alert_count %}<span class="badge text-bg-danger">{{ alert_count }}</span>{% endif %}
+              </a>
+            </li>
           {% endif %}
         </ul>
         <div class="d-flex align-items-center gap-3">

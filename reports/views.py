@@ -71,6 +71,23 @@ def bulk_transition(request):
     return render(request, "reports/bulk_result.html", context)
 
 
+@login_required
+def alert_list(request):
+    if not request.user.is_approver:
+        raise PermissionDenied
+    return render(request, "reports/alerts.html", {"reports": services.alerts(request.user)})
+
+
+@login_required
+@require_POST
+def alert_dismiss(request, pk):
+    try:
+        services.dismiss_alert(get_report(request, pk), request.user)
+    except RuleError as error:
+        messages.error(request, error)
+    return redirect("alert_list")
+
+
 def csv_cell(value):
     value = str(value)
     # A spreadsheet would run a cell starting with one of these as a formula.

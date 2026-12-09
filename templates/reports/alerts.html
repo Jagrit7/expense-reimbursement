@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Alerts{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-3">Alerts</h1>
+
+{% if reports %}
+  <table class="table align-middle">
+    <thead>
+      <tr><th>Title</th><th>Owner</th><th>Submitted</th><th>Waiting</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for report in reports %}
+        <tr>
+          <td><a href="{{ report.get_absolute_url }}">{{ report.title }}</a></td>
+          <td>{{ report.owner.full_name }}</td>
+          <td>{{ report.submitted_at }}</td>
+          <td>{{ report.submitted_at|timesince }}</td>
+          <td class="text-end">
+            <form method="post" action="{% url 'alert_dismiss' report.pk %}" hx-boost="true">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-secondary btn-sm">Dismiss</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="text-body-secondary">No reports assigned to you have been waiting too long.</p>
+{% endif %}
+{% endblock %}

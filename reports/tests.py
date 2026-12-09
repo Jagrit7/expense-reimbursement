@@ -818,3 +818,23 @@ class AlertTests(TestCase):
                     services.dismiss_alert(report, self.approver)
                 self.assertEqual(caught.exception.code, code)
         self.assertFalse(AlertDismissal.objects.exists())
+
+    def test_alerts_page_and_badge(self):
+        self.add_report(DAY)
+        stale = [self.add_report(5 * DAY), self.add_report(4 * DAY)]
+        self.client.force_login(self.approver)
+        response = self.client.get(reverse("alert_list"))
+        self.assertEqual(list(response.context["reports"]), stale)
+        self.assertContains(response, '<span class="badge text-bg-danger">2</span>', html=True)
+
+    def test_dismiss_from_alerts_page(self):
+        report = self.add_report(5 * DAY)
+        self.client.force_login(self.approver)
+        response = self.client.post(reverse("alert_dismiss", args=[report.pk]), follow=True)
+        self.assertRedirects(response, reverse("alert_list"))
+        self.assertEqual(list(response.context["reports"]), [])
+
+    def test_employee_gets_403_and_no_badge(self):
+        self.client.force_login(self.employee)
+        self.assertEqual(self.client.get(reverse("alert_list")).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("home")), reverse("alert_list"))
