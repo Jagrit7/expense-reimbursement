@@ -2,12 +2,13 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from . import services
 from .forms import ApproversForm, LineForm, ReportFilterForm, ReportForm
-from .models import ExpenseLine, Report, Status
+from .models import Action, ExpenseLine, Report, Status
 from .services import RuleError
 
 
@@ -44,6 +45,25 @@ def render_queue(request, title, reports):
         raise PermissionDenied
     reports = reports.filter(status=Status.SUBMITTED).select_related("owner").order_by("submitted_at", "pk")
     return render(request, "reports/queue.html", {"title": title, "reports": reports})
+
+
+@login_required
+@require_POST
+def bulk_transition(request):
+    if not request.user.is_approver:
+        raise PermissionDenied
+    action = request.POST.get("action")
+    if action not in (Action.APPROVE, Action.REJECT):
+        return HttpResponseBadRequest()
+    ids = list(dict.fromkeys(int(pk) for pk in request.POST.getlist("reports") if pk.isdecimal()))
+    results = services.bulk_transition(ids, action, request.user, request.POST.get("reason"))
+    context = {
+        "action": action,
+        "succeeded": [report for pk, report, error in results if not error],
+        "own": [report for pk, report, error in results if error and error.code == "own_report"],
+        "refused": [(pk, report, error) for pk, report, error in results if error and error.code != "own_report"],
+    }
+    return render(request, "reports/bulk_result.html", context)
 
 
 @login_required

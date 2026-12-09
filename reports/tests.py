@@ -605,3 +605,18 @@ class BulkTransitionTests(TestCase):
         results = services.bulk_transition([self.valid.pk], "reject", self.approver, "  ")
         self.assertEqual(self.codes(results), {self.valid.pk: "reason_required"})
         self.assertFalse(ReportEvent.objects.exists())
+
+    def test_result_page_names_own_reports_separately(self):
+        self.client.force_login(self.approver)
+        ids = [self.valid.pk, self.own.pk, self.approved.pk]
+        response = self.client.post(reverse("bulk_transition"), {"action": "approve", "reports": ids})
+        self.assertEqual([r.title for r in response.context["succeeded"]], ["Valid"])
+        self.assertEqual([r.title for r in response.context["own"]], ["Own"])
+        self.assertContains(response, "Refused because you own the report (1)")
+        self.assertContains(response, "Only submitted reports can be approved — this one is approved.")
+
+    def test_employees_get_403(self):
+        self.client.force_login(self.employee)
+        response = self.client.post(reverse("bulk_transition"), {"action": "approve", "reports": [self.valid.pk]})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(ReportEvent.objects.exists())

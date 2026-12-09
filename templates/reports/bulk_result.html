@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Bulk {{ action }}{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-3">{% if action == "approve" %}Approve{% else %}Reject{% endif %} selected reports</h1>
+
+{% if not succeeded and not own and not refused %}
+  <p class="text-body-secondary">No reports were selected.</p>
+{% endif %}
+
+{% if succeeded %}
+  <h2 class="h5">{% if action == "approve" %}Approved{% else %}Rejected{% endif %} ({{ succeeded|length }})</h2>
+  <ul>
+    {% for report in succeeded %}<li>{{ report.title }}</li>{% endfor %}
+  </ul>
+{% endif %}
+
+{% if own %}
+  <h2 class="h5">Refused because you own the report ({{ own|length }})</h2>
+  <ul>
+    {% for report in own %}<li><a href="{{ report.get_absolute_url }}">{{ report.title }}</a>: another approver must decide it.</li>{% endfor %}
+  </ul>
+{% endif %}
+
+{% if refused %}
+  <h2 class="h5">Other refusals ({{ refused|length }})</h2>
+  <ul>
+    {% for pk, report, error in refused %}
+      <li>
+        {% if report %}<a href="{{ report.get_absolute_url }}">{{ report.title }}</a>{% else %}Report #{{ pk }}{% endif %}:
+        {{ error }}
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+<a href="{% url 'approval_queue' %}">Back to the approval queue</a>
+{% endblock %}

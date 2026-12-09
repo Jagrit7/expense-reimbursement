@@ -7,24 +7,33 @@
 <h1 class="h3 mb-3">{{ title }}</h1>
 
 {% if reports %}
-  <table class="table align-middle">
-    <thead>
-      <tr><th>Title</th><th>Owner</th><th>Submitted</th><th class="text-end">Total</th></tr>
-    </thead>
-    <tbody>
-      {% for report in reports %}
-        <tr>
-          <td>
-            <a href="{{ report.get_absolute_url }}">{{ report.title }}</a>
-            {% if report.owner_id == user.pk %}<span class="badge text-bg-secondary">Your report: another approver decides</span>{% endif %}
-          </td>
-          <td>{{ report.owner.full_name }}</td>
-          <td>{{ report.submitted_at }}</td>
-          <td class="text-end">{{ report.total_cents|money }}</td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <form method="post" action="{% url 'bulk_transition' %}">
+    {% csrf_token %}
+    <table class="table align-middle">
+      <thead>
+        <tr><th></th><th>Title</th><th>Owner</th><th>Submitted</th><th class="text-end">Total</th></tr>
+      </thead>
+      <tbody>
+        {% for report in reports %}
+          <tr>
+            <td><input type="checkbox" name="reports" value="{{ report.pk }}" class="form-check-input" aria-label="Select {{ report.title }}"></td>
+            <td>
+              <a href="{{ report.get_absolute_url }}">{{ report.title }}</a>
+              {% if report.owner_id == user.pk %}<span class="badge text-bg-secondary">Your report: another approver decides</span>{% endif %}
+            </td>
+            <td>{{ report.owner.full_name }}</td>
+            <td>{{ report.submitted_at }}</td>
+            <td class="text-end">{{ report.total_cents|money }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="d-flex gap-2">
+      <button type="submit" name="action" value="approve" class="btn btn-success">Approve selected</button>
+      <input type="text" name="reason" class="form-control w-auto" placeholder="Reason for rejecting" aria-label="Reason for rejecting">
+      <button type="submit" name="action" value="reject" class="btn btn-outline-danger">Reject selected</button>
+    </div>
+  </form>
 {% else %}
   <p class="text-body-secondary">Nothing is waiting for a decision.</p>
 {% endif %}
