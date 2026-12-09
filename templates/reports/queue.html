@@ -4,7 +4,10 @@
 {% block title %}{{ title }}{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-3">{{ title }}</h1>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">{{ title }}</h1>
+  <a class="btn btn-outline-secondary" href="{% url 'reimbursements_csv' %}">Export reimbursements due (CSV)</a>
+</div>
 
 {% if reports %}
   <form method="post" action="{% url 'bulk_transition' %}">

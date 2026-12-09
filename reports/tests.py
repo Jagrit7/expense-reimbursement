@@ -1,3 +1,4 @@
+import csv
 import datetime
 
 from django.db import IntegrityError, ProgrammingError, transaction
@@ -620,3 +621,38 @@ class BulkTransitionTests(TestCase):
         response = self.client.post(reverse("bulk_transition"), {"action": "approve", "reports": [self.valid.pk]})
         self.assertEqual(response.status_code, 403)
         self.assertFalse(ReportEvent.objects.exists())
+
+
+class ReimbursementsCsvTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.employee = User.objects.create_user("employee@example.com", "pw", full_name="@Employee")
+        dates = {"period_start": datetime.date(2026, 1, 1), "period_end": datetime.date(2026, 1, 5)}
+        for title, cents in [("=SUM(A1)", 1250), ("Archived trip", 99999)]:
+            report = Report.objects.create(owner=cls.employee, title=title, status="submitted", total_cents=cents, **dates)
+            ReportApprover.objects.create(report=report, approver=cls.approver)
+            transition(report, "approve", cls.approver)
+        Report.objects.filter(title="Archived trip").update(archived_at=timezone.now())
+        Report.objects.create(owner=cls.employee, title="Paid trip", status="paid", **dates)
+        Report.objects.create(owner=cls.employee, title="Waiting trip", status="submitted", **dates)
+
+    def test_lists_approved_reports_with_escaped_cells(self):
+        self.client.force_login(self.approver)
+        response = self.client.get(reverse("reimbursements_csv"))
+        self.assertIn("attachment;", response["Content-Disposition"])
+        rows = list(csv.reader(response.content.decode().splitlines()))
+        self.assertEqual(rows[0], ["Report ID", "Title", "Owner", "Owner email", "Approved at", "Total"])
+        self.assertEqual(
+            [(title, owner, email, total) for _, title, owner, email, _, total in rows[1:]],
+            [
+                ("'=SUM(A1)", "'@Employee", "employee@example.com", "12.50"),
+                ("Archived trip", "'@Employee", "employee@example.com", "999.99"),
+            ],
+        )
+        approved_at = ReportEvent.objects.filter(action="approve").order_by("pk").first().created_at
+        self.assertEqual(rows[1][4], approved_at.isoformat(timespec="seconds"))
+
+    def test_employees_get_403(self):
+        self.client.force_login(self.employee)
+        self.assertEqual(self.client.get(reverse("reimbursements_csv")).status_code, 403)

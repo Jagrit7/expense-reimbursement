@@ -1,9 +1,13 @@
+import csv
+from decimal import Decimal
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import services
@@ -64,6 +68,27 @@ def bulk_transition(request):
         "refused": [(pk, report, error) for pk, report, error in results if error and error.code != "own_report"],
     }
     return render(request, "reports/bulk_result.html", context)
+
+
+def csv_cell(value):
+    value = str(value)
+    # A spreadsheet would run a cell starting with one of these as a formula.
+    return "'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
+
+
+@login_required
+def reimbursements_csv(request):
+    if not request.user.is_approver:
+        raise PermissionDenied
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = f'attachment; filename="reimbursements-due-{timezone.localdate()}.csv"'
+    writer = csv.writer(response)
+    writer.writerow(["Report ID", "Title", "Owner", "Owner email", "Approved at", "Total"])
+    for report in services.reimbursements_due():
+        approved_at = report.approved_at.isoformat(timespec="seconds") if report.approved_at else ""
+        row = [report.pk, report.title, report.owner.full_name, report.owner.email, approved_at]
+        writer.writerow([csv_cell(value) for value in row] + [Decimal(report.total_cents).scaleb(-2)])
+    return response
 
 
 @login_required

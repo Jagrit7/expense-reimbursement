@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
 from .models import Action, Report, ReportApprover, ReportEvent, Status
@@ -174,6 +174,16 @@ def bulk_transition(report_ids, action, user, reason=None):
             error = refusal
         results.append((pk, report, error))
     return results
+
+
+def reimbursements_due():
+    # Archived reports are included: archiving hides a report from its owner, the money is still owed.
+    return (
+        Report.objects.filter(status=Status.APPROVED)
+        .select_related("owner")
+        .annotate(approved_at=Max("events__created_at", filter=Q(events__action=Action.APPROVE)))
+        .order_by("approved_at", "pk")
+    )
 
 
 def add_comment(report, user, body):
