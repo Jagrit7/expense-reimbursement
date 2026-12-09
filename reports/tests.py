@@ -3,10 +3,12 @@ import datetime
 from django.db import IntegrityError, ProgrammingError, transaction
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import User
 
 from .models import ExpenseLine, Report, ReportApprover, ReportEvent
+from .services import RuleError, transition
 
 
 class DatabaseRuleTests(TestCase):
@@ -179,3 +181,107 @@ class ArchiveTests(TestCase):
         self.report.refresh_from_db()
         self.assertIsNone(self.report.archived_at)
         self.assertFalse(self.report.events.exists())
+
+
+class TransitionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user("owner@example.com", "pw", full_name="Owner")
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.other_approver = User.objects.create_user("other@example.com", "pw", full_name="Other", role="approver")
+        cls.report = Report.objects.create(
+            owner=cls.owner, title="Trip", period_start=datetime.date(2026, 1, 1), period_end=datetime.date(2026, 1, 5)
+        )
+        ExpenseLine.objects.create(
+            report=cls.report, date=datetime.date(2026, 1, 2), amount_cents=1000, category="meals", description="Lunch"
+        )
+        ReportApprover.objects.create(report=cls.report, approver=cls.approver)
+
+    def set_status(self, status):
+        Report.objects.filter(pk=self.report.pk).update(status=status)
+
+    def assertRefused(self, code, action, user, reason=None):
+        status = Report.objects.get(pk=self.report.pk).status
+        with self.assertRaises(RuleError) as caught:
+            transition(self.report, action, user, reason)
+        self.assertEqual(caught.exception.code, code)
+        self.assertEqual(Report.objects.get(pk=self.report.pk).status, status)
+        self.assertFalse(self.report.events.exists())
+
+    def test_allowed_moves_write_events(self):
+        transition(self.report, "submit", self.owner)
+        transition(self.report, "reject", self.approver, "Missing receipt")
+        transition(self.report, "submit", self.owner)
+        transition(self.report, "approve", self.approver)
+        report = transition(self.report, "mark_paid", self.other_approver)
+        self.assertEqual(report.status, "paid")
+        events = list(self.report.events.order_by("pk").values_list("action", "from_status", "to_status", "actor", "body"))
+        self.assertEqual(events, [
+            ("submit", "draft", "submitted", self.owner.pk, None),
+            ("reject", "submitted", "draft", self.approver.pk, "Missing receipt"),
+            ("submit", "draft", "submitted", self.owner.pk, None),
+            ("approve", "submitted", "approved", self.approver.pk, None),
+            ("mark_paid", "approved", "paid", self.other_approver.pk, None),
+        ])
+
+    def test_resubmit_updates_submitted_at(self):
+        first = transition(self.report, "submit", self.owner).submitted_at
+        transition(self.report, "reject", self.approver, "Wrong dates")
+        second = transition(self.report, "submit", self.owner).submitted_at
+        self.assertGreater(second, first)
+
+    def test_approver_cannot_act_on_own_report(self):
+        self.report.owner = self.approver
+        self.report.save()
+        for status, action in [("submitted", "approve"), ("submitted", "reject"), ("approved", "mark_paid")]:
+            with self.subTest(action=action):
+                self.set_status(status)
+                self.assertRefused("own_report", action, self.approver, "No")
+
+    def test_unassigned_approver_cannot_decide(self):
+        self.set_status("submitted")
+        self.assertRefused("not_assigned", "approve", self.other_approver)
+        self.assertRefused("not_assigned", "reject", self.other_approver, "No")
+
+    def test_employee_cannot_decide_or_pay(self):
+        employee = User.objects.create_user("employee@example.com", "pw", full_name="Employee")
+        ReportApprover.objects.create(report=self.report, approver=employee)
+        self.set_status("submitted")
+        self.assertRefused("not_approver", "approve", employee)
+        self.set_status("approved")
+        self.assertRefused("not_approver", "mark_paid", employee)
+
+    def test_only_owner_submits(self):
+        self.assertRefused("not_owner", "submit", self.approver)
+
+    def test_reject_needs_reason(self):
+        self.set_status("submitted")
+        for reason in [None, "", "  \n"]:
+            with self.subTest(reason=reason):
+                self.assertRefused("reason_required", "reject", self.approver, reason)
+
+    def test_illegal_moves(self):
+        self.assertRefused("wrong_status", "approve", self.approver)
+        self.set_status("approved")
+        self.assertRefused("wrong_status", "reject", self.approver, "No")
+        self.set_status("submitted")
+        self.assertRefused("wrong_status", "submit", self.owner)
+        self.set_status("paid")
+        for action in ["submit", "approve", "reject", "mark_paid"]:
+            with self.subTest(action=action):
+                self.assertRefused("wrong_status", action, self.owner if action == "submit" else self.approver, "No")
+
+    def test_wrong_status_message_explains(self):
+        with self.assertRaisesMessage(RuleError, "Only submitted reports can be approved — this one is draft."):
+            transition(self.report, "approve", self.approver)
+
+    def test_submit_preconditions(self):
+        self.report.lines.all().delete()
+        self.assertRefused("no_lines", "submit", self.owner)
+        ExpenseLine.objects.create(
+            report=self.report, date=datetime.date(2026, 1, 2), amount_cents=1000, category="meals", description="Lunch"
+        )
+        self.report.approvers.clear()
+        self.assertRefused("no_approvers", "submit", self.owner)
+        Report.objects.filter(pk=self.report.pk).update(archived_at=timezone.now())
+        self.assertRefused("archived", "submit", self.owner)

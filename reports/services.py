@@ -2,11 +2,13 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from .models import Action, Report, ReportEvent, Status
+from .models import Action, Report, ReportApprover, ReportEvent, Status
 
 
 class RuleError(Exception):
-    pass
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
 
 
 def visible_reports(user):
@@ -20,7 +22,7 @@ def _lock(report):
 
 def check_draft(report):
     if report.status != Status.DRAFT:
-        raise RuleError("This report can only be changed while it is a draft.")
+        raise RuleError("This report can only be changed while it is a draft.", "wrong_status")
 
 
 def _lock_draft(report):
@@ -60,9 +62,9 @@ def _recalculate_total(report):
 def _lock_for_archiving(report, user):
     report = _lock(report)
     if report.owner_id != user.pk:
-        raise RuleError("Only the report's owner can archive or restore it.")
+        raise RuleError("Only the report's owner can archive or restore it.", "not_owner")
     if report.status == Status.SUBMITTED:
-        raise RuleError("A submitted report can't be archived or restored while it awaits a decision.")
+        raise RuleError("A submitted report can't be archived or restored while it awaits a decision.", "wrong_status")
     return report
 
 
@@ -70,7 +72,7 @@ def _lock_for_archiving(report, user):
 def archive_report(report, user):
     report = _lock_for_archiving(report, user)
     if report.archived_at:
-        raise RuleError("This report is already archived.")
+        raise RuleError("This report is already archived.", "already_archived")
     report.archived_at = timezone.now()
     report.save(update_fields=["archived_at", "updated_at"])
     ReportEvent.objects.create(report=report, actor=user, action=Action.ARCHIVE)
@@ -80,7 +82,61 @@ def archive_report(report, user):
 def restore_report(report, user):
     report = _lock_for_archiving(report, user)
     if not report.archived_at:
-        raise RuleError("This report isn't archived.")
+        raise RuleError("This report isn't archived.", "not_archived")
     report.archived_at = None
     report.save(update_fields=["archived_at", "updated_at"])
     ReportEvent.objects.create(report=report, actor=user, action=Action.RESTORE)
+
+
+# action: (required status, new status, how the refusal message names the move)
+MOVES = {
+    Action.SUBMIT: (Status.DRAFT, Status.SUBMITTED, "submitted"),
+    Action.APPROVE: (Status.SUBMITTED, Status.APPROVED, "approved"),
+    Action.REJECT: (Status.SUBMITTED, Status.DRAFT, "rejected"),
+    Action.MARK_PAID: (Status.APPROVED, Status.PAID, "marked paid"),
+}
+
+
+@transaction.atomic
+def transition(report, action, user, reason=None):
+    if action not in MOVES:
+        raise RuleError(f"Unknown action: {action}.", "unknown_action")
+    from_status, to_status, verb = MOVES[action]
+    report = _lock(report)
+
+    if action == Action.SUBMIT:
+        if report.owner_id != user.pk:
+            raise RuleError("Only the report's owner can submit it.", "not_owner")
+    else:
+        if not user.is_approver:
+            raise RuleError("Only approvers can do this.", "not_approver")
+        if report.owner_id == user.pk:
+            raise RuleError("You can't decide on or pay your own report; another approver must.", "own_report")
+        if action in (Action.APPROVE, Action.REJECT) and not ReportApprover.objects.filter(
+            report=report, approver=user
+        ).exists():
+            raise RuleError("Only an approver assigned to this report can approve or reject it.", "not_assigned")
+
+    if report.status != from_status:
+        raise RuleError(
+            f"Only {from_status.label.lower()} reports can be {verb} — this one is {report.get_status_display().lower()}.",
+            "wrong_status",
+        )
+
+    if action == Action.SUBMIT:
+        if report.archived_at:
+            raise RuleError("Restore this report before submitting it.", "archived")
+        if not report.lines.exists():
+            raise RuleError("Add at least one expense line before submitting.", "no_lines")
+        if not report.approvers.exists():
+            raise RuleError("Assign at least one approver before submitting.", "no_approvers")
+        report.submitted_at = timezone.now()
+    if action == Action.REJECT and not (reason or "").strip():
+        raise RuleError("A reason is required to reject a report.", "reason_required")
+
+    report.status = to_status
+    report.save(update_fields=["status", "submitted_at", "updated_at"])
+    ReportEvent.objects.create(
+        report=report, actor=user, action=action, from_status=from_status, to_status=to_status, body=reason or None
+    )
+    return report
