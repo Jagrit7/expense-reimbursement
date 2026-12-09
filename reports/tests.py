@@ -497,7 +497,7 @@ class ReportListTests(TestCase):
     def titles(self, **params):
         response = self.client.get(reverse("report_list"), params)
         self.assertEqual(response.status_code, 200)
-        return [report.title for report in response.context["reports"]]
+        return [report.title for report in response.context["page"]]
 
     def test_approver_sees_others_submitted_newest_first(self):
         self.assertEqual(self.titles(), ["Client lunch", "BERLIN conference", "Berlin trip"])
@@ -545,3 +545,17 @@ class ReportListTests(TestCase):
         for params in [{"sort": "owner__password"}, {"status": "lost"}, {"owner": "x"}, {"approver": "999999"}]:
             with self.subTest(params=params):
                 self.assertEqual(self.titles(**params), expected)
+
+    def test_pagination_counts_all_matches_and_keeps_filters(self):
+        dates = {"period_start": datetime.date(2026, 1, 1), "period_end": datetime.date(2026, 1, 5)}
+        for number in range(25):
+            Report.objects.create(owner=self.approver, title=f"Taxi {number:02}", total_cents=number, **dates)
+        response = self.client.get(reverse("report_list"), {"q": "taxi", "sort": "total"})
+        self.assertContains(response, "25 matches")
+        self.assertEqual(len(response.context["page"]), 20)
+        self.assertContains(response, 'href="?q=taxi&amp;sort=total&amp;page=2"')
+        self.assertEqual(self.titles(q="taxi", sort="total", page=2), [f"Taxi {number}" for number in range(20, 25)])
+
+    def test_bad_page_falls_back(self):
+        self.assertEqual(self.titles(page="x"), self.titles())
+        self.assertEqual(self.titles(page="999"), self.titles())

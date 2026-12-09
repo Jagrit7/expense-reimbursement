@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -22,7 +23,10 @@ def get_report(request, pk):
 @login_required
 def report_list(request):
     form = ReportFilterForm(request.GET, user=request.user)
-    return render(request, "reports/report_list.html", {"form": form, "reports": form.reports()})
+    page = Paginator(form.reports(), 20).get_page(request.GET.get("page"))
+    params = request.GET.copy()
+    params.pop("page", None)
+    return render(request, "reports/report_list.html", {"form": form, "page": page, "params": params.urlencode()})
 
 
 @login_required
