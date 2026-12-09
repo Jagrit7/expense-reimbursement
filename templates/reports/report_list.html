@@ -9,7 +9,9 @@
   <a class="btn btn-primary" href="{% url 'report_create' %}">New report</a>
 </div>
 
-<form method="get" action="{% url 'report_list' %}" class="row g-2 align-items-center mb-3">
+<form method="get" action="{% url 'report_list' %}" class="row g-2 align-items-center mb-3"
+      hx-get="{% url 'report_list' %}" hx-trigger="input delay:300ms, submit" hx-push-url="true"
+      hx-target="#results" hx-select="#results" hx-swap="outerHTML">
   <div class="col-md-3">{{ form.q }}</div>
   <div class="col-md">{{ form.status }}</div>
   {% if form.owner %}<div class="col-md">{{ form.owner }}</div>{% endif %}
@@ -22,33 +24,34 @@
   <div class="col-md-auto"><button type="submit" class="btn btn-outline-secondary">Apply</button></div>
 </form>
 
-<p class="text-body-secondary">{{ page.paginator.count }} match{{ page.paginator.count|pluralize:"es" }}</p>
+<div id="results">
+  <p class="text-body-secondary">{{ page.paginator.count }} match{{ page.paginator.count|pluralize:"es" }}</p>
 
-{% if page %}
-  <table class="table align-middle">
-    <thead>
-      <tr><th>Title</th><th>Owner</th><th>Status</th><th class="text-end">Total</th><th>Submitted</th></tr>
-    </thead>
-    <tbody>
-      {% for report in page %}
-        <tr>
-          <td><a href="{{ report.get_absolute_url }}">{{ report.title }}</a></td>
-          <td>{{ report.owner.full_name }}</td>
-          <td>{{ report.get_status_display }}</td>
-          <td class="text-end">{{ report.total_cents|money }}</td>
-          <td>{{ report.submitted_at|default:"—" }}</td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% if page.has_other_pages %}
-    <nav class="d-flex align-items-center gap-3">
-      {% if page.has_previous %}<a href="?{{ params }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
-      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-      {% if page.has_next %}<a href="?{{ params }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
-    </nav>
+  {% if page %}
+    <table class="table align-middle">
+      <thead>
+        <tr><th>Title</th><th>Owner</th><th>Status</th><th class="text-end">Total</th><th>Submitted</th></tr>
+      </thead>
+      <tbody>
+        {% for report in page %}
+          <tr>
+            <td><a href="{{ report.get_absolute_url }}">{{ report.title }}</a></td>
+            <td>{{ report.owner.full_name }}</td>
+            <td>{{ report.get_status_display }}</td>
+            <td class="text-end">{{ report.total_cents|money }}</td>
+            <td>{{ report.submitted_at|default:"—" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if page.has_other_pages %}
+      <nav class="d-flex align-items-center gap-3"
+           hx-boost="true" hx-target="#results" hx-select="#results" hx-swap="outerHTML">
+        {% if page.has_previous %}<a href="?{{ params }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+        <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a href="?{{ params }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+      </nav>
+    {% endif %}
   {% endif %}
-{% else %}
-  <p class="text-body-secondary">No reports match.</p>
-{% endif %}
+</div>
 {% endblock %}
