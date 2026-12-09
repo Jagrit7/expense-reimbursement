@@ -131,6 +131,19 @@ below, not necessarily the last one; add a **Later reversed:** line to whichever
   when the status is also wrong, which is exactly what goal 7 asks to be named. The codes let bulk
   results be grouped without parsing messages.
 
+## Decision 12 — Bulk actions decide each report independently
+
+- **Chose:** bulk approve/reject calls `transition()` once per selected report, each in its own
+  transaction, and returns a result per report: succeeded, refused because you own it, or refused for
+  another reason. Ids you can't see are reported as "not found".
+- **Rejected:** one transaction around the whole batch (all or nothing), and a separate bulk code
+  path.
+- **Why:** goal 7 expects a mixed outcome. An approver's own report in the selection should be named
+  and skipped, not cancel the rest. Reusing `transition()` means bulk can never allow something a
+  single action wouldn't. Saying "not found" rather than "not visible" avoids revealing that a report
+  exists. The CSV export escapes cells starting with `=`, `+`, `-`, `@` so a title can't run as a
+  spreadsheet formula.
+
 ## Smaller rules adopted (filling gaps the brief leaves open)
 
 - An approver can't mark their own report Paid. This is required by goal 1 ("never their own").
