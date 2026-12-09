@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}{{ report.title }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="h3 mb-1">{{ report.title }}</h1>
+    <p class="text-body-secondary mb-0">
+      {{ report.period_start }} – {{ report.period_end }} ·
+      <span class="badge text-bg-secondary">{{ report.get_status_display }}</span>
+      {% if report.archived_at %}<span class="badge text-bg-warning">Archived</span>{% endif %}
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    {% if report.status == "draft" %}
+      <a class="btn btn-outline-primary" href="{% url 'report_edit' report.pk %}">Edit</a>
+    {% endif %}
+  </div>
+</div>
+
+{# Line forms post with HTMX and swap in only this section (and any messages) from the page that comes back. #}
+<div id="lines" hx-target="#lines" hx-select="#lines" hx-select-oob="#messages" hx-swap="outerHTML">
+  <table class="table align-middle">
+    <thead>
+      <tr>
+        <th>Date</th><th>Category</th><th>Description</th><th class="text-end">Amount</th>
+        {% if report.status == "draft" %}<th></th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+        <tr>
+          <td>{{ line.date }}</td>
+          <td>{{ line.get_category_display }}</td>
+          <td>{{ line.description }}</td>
+          <td class="text-end">{{ line.amount_cents|money }}</td>
+          {% if report.status == "draft" %}
+            <td class="text-end">
+              <a class="btn btn-link btn-sm" href="{% url 'line_edit' report.pk line.pk %}">Edit</a>
+              <form method="post" action="{% url 'line_delete' report.pk line.pk %}" class="d-inline"
+                    hx-post="{% url 'line_delete' report.pk line.pk %}" hx-confirm="Remove this line?">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-link btn-sm text-danger">Remove</button>
+              </form>
+            </td>
+          {% endif %}
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="text-body-secondary">No lines yet.</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr>
+        <th colspan="3">Total</th>
+        <th class="text-end">{{ report.total_cents|money }}</th>
+        {% if report.status == "draft" %}<th></th>{% endif %}
+      </tr>
+    </tfoot>
+  </table>
+
+  {% if report.status == "draft" %}
+    <h2 class="h5">Add a line</h2>
+    <form method="post" action="{% url 'line_add' report.pk %}" hx-post="{% url 'line_add' report.pk %}"
+          class="row g-2 align-items-start">
+      {% csrf_token %}
+      {% for field in line_form %}
+        <div class="col-md">
+          <label for="{{ field.id_for_label }}" class="form-label small">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      <div class="col-md-auto align-self-end">
+        <button type="submit" class="btn btn-primary">Add</button>
+      </div>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -8,11 +8,22 @@ class ReportAdmin(admin.ModelAdmin):
     list_display = ["title", "owner", "status", "total_cents", "submitted_at", "archived_at"]
     list_filter = ["status"]
     search_fields = ["title"]
+    readonly_fields = ["total_cents"]
 
 
 @admin.register(ExpenseLine)
 class ExpenseLineAdmin(admin.ModelAdmin):
     list_display = ["report", "date", "category", "amount_cents"]
+
+    # Lines change only through the app, which keeps the report total in step.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(ReportApprover)

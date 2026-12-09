@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
+from django.urls import reverse
 
 
 class Status(models.TextChoices):
@@ -58,6 +59,9 @@ class Report(models.Model):
 
     def __str__(self):
         return self.title
+
+    def get_absolute_url(self):
+        return reverse("report_detail", args=[self.pk])
 
 
 class ExpenseLine(models.Model):

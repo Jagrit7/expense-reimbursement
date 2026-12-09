@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Edit line{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-md-6">
+    <h1 class="h3 mb-3">Edit line on “{{ report.title }}”</h1>
+    <form method="post">
+      {% csrf_token %}
+      {% include "reports/_form_fields.html" %}
+      <button type="submit" class="btn btn-primary">Save</button>
+      <a class="btn btn-link" href="{{ report.get_absolute_url }}">Cancel</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

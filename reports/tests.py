@@ -2,6 +2,7 @@ import datetime
 
 from django.db import IntegrityError, ProgrammingError, transaction
 from django.test import TestCase
+from django.urls import reverse
 
 from accounts.models import User
 
@@ -65,4 +66,88 @@ class DatabaseRuleTests(TestCase):
         ReportApprover.objects.create(report=self.report, approver=self.approver)
         with self.assertRaises(IntegrityError), transaction.atomic():
             ReportApprover.objects.create(report=self.report, approver=self.approver)
+
+
+
+class OwnerViewTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user("owner@example.com", "pw", full_name="Owner")
+        cls.other = User.objects.create_user("other@example.com", "pw", full_name="Other")
+        cls.report = Report.objects.create(
+            owner=cls.owner, title="Trip", period_start=datetime.date(2026, 1, 1), period_end=datetime.date(2026, 1, 5)
+        )
+        cls.line = ExpenseLine.objects.create(
+            report=cls.report, date=datetime.date(2026, 1, 2), amount_cents=1000, category="meals", description="Lunch"
+        )
+
+    def setUp(self):
+        self.client.force_login(self.owner)
+
+    def url(self, name, *args):
+        return reverse(name, args=[self.report.pk, *args])
+
+    def line_data(self, **fields):
+        return {"date": "2026-01-03", "amount": "12.50", "category": "travel", "description": "Taxi"} | fields
+
+    def set_status(self, status):
+        Report.objects.filter(pk=self.report.pk).update(status=status)
+
+    def total(self):
+        self.report.refresh_from_db()
+        return self.report.total_cents
+
+    def test_other_user_gets_404(self):
+        self.client.force_login(self.other)
+        for name, args in [("report_detail", []), ("report_edit", []), ("line_edit", [self.line.pk])]:
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get(self.url(name, *args)).status_code, 404)
+        for name, args in [("line_add", []), ("line_delete", [self.line.pk])]:
+            with self.subTest(name=name):
+                self.assertEqual(self.client.post(self.url(name, *args), self.line_data()).status_code, 404)
+        self.assertEqual(list(self.report.lines.all()), [self.line])
+
+    def test_create_report_checks_period(self):
+        data = {"title": "Conference", "period_start": "2026-02-05", "period_end": "2026-02-01"}
+        response = self.client.post(reverse("report_create"), data)
+        self.assertContains(response, "The end date can&#x27;t be before the start date.")
+        response = self.client.post(reverse("report_create"), data | {"period_end": "2026-02-07"})
+        report = Report.objects.get(title="Conference")
+        self.assertRedirects(response, report.get_absolute_url())
+        self.assertEqual(report.owner, self.owner)
+
+    def test_lines_change_total(self):
+        self.client.post(self.url("line_add"), self.line_data(total_cents="1"))
+        self.assertEqual(self.total(), 2250)
+        self.client.post(self.url("line_edit", self.line.pk), self.line_data(amount="20"))
+        self.assertEqual(self.total(), 3250)
+        self.client.post(self.url("line_delete", self.line.pk))
+        self.assertEqual(self.total(), 1250)
+
+    def test_posted_total_is_ignored_on_report_edit(self):
+        data = {"title": "Renamed", "period_start": "2026-01-01", "period_end": "2026-01-05", "total_cents": "99"}
+        self.client.post(self.url("report_edit"), data)
+        self.report.refresh_from_db()
+        self.assertEqual((self.report.title, self.report.total_cents), ("Renamed", 0))
+
+    def test_nothing_changes_unless_draft(self):
+        self.set_status("submitted")
+        self.client.post(self.url("report_edit"), {"title": "Renamed", "period_start": "2026-01-01", "period_end": "2026-01-05"})
+        self.client.post(self.url("line_add"), self.line_data())
+        self.client.post(self.url("line_edit", self.line.pk), self.line_data(amount="20"))
+        response = self.client.post(self.url("line_delete", self.line.pk), follow=True)
+        self.assertContains(response, "only be changed while it is a draft")
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.title, "Trip")
+        self.assertEqual(list(self.report.lines.values_list("amount_cents", flat=True)), [1000])
+
+    def test_amount_parsing(self):
+        self.client.post(self.url("line_add"), self.line_data(amount="12.50"))
+        self.assertTrue(self.report.lines.filter(amount_cents=1250).exists())
+        for amount in ["0", "-5", "1.005"]:
+            with self.subTest(amount=amount):
+                response = self.client.post(self.url("line_add"), self.line_data(amount=amount))
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context["line_form"].errors["amount"])
+        self.assertEqual(self.report.lines.count(), 2)
 

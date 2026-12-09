@@ -2,4 +2,5 @@
 
 {% block content %}
 <h1 class="h3">Hello, {{ user.full_name }}</h1>
+<p><a href="{% url 'report_list' %}">Go to my reports</a></p>
 {% endblock %}

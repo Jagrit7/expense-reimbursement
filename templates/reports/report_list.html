@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}My reports{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">{% if show_archived %}Archived reports{% else %}My reports{% endif %}</h1>
+  <div class="d-flex gap-2">
+    {% if show_archived %}
+      <a class="btn btn-outline-secondary" href="{% url 'report_list' %}">Show active</a>
+    {% else %}
+      <a class="btn btn-outline-secondary" href="{% url 'report_list' %}?archived=1">Show archived</a>
+    {% endif %}
+    <a class="btn btn-primary" href="{% url 'report_create' %}">New report</a>
+  </div>
+</div>
+
+{% if reports %}
+  <table class="table align-middle">
+    <thead>
+      <tr><th>Title</th><th>Period</th><th>Status</th><th class="text-end">Total</th></tr>
+    </thead>
+    <tbody>
+      {% for report in reports %}
+        <tr>
+          <td><a href="{{ report.get_absolute_url }}">{{ report.title }}</a></td>
+          <td>{{ report.period_start }} – {{ report.period_end }}</td>
+          <td>{{ report.get_status_display }}</td>
+          <td class="text-end">{{ report.total_cents|money }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="text-body-secondary">No {% if show_archived %}archived{% endif %} reports yet.</p>
+{% endif %}
+{% endblock %}

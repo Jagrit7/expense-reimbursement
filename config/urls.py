@@ -6,6 +6,13 @@ from reports import views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("reports/", views.report_list, name="report_list"),
+    path("reports/new/", views.report_create, name="report_create"),
+    path("reports/<int:pk>/", views.report_detail, name="report_detail"),
+    path("reports/<int:pk>/edit/", views.report_edit, name="report_edit"),
+    path("reports/<int:pk>/lines/add/", views.line_add, name="line_add"),
+    path("reports/<int:pk>/lines/<int:line_pk>/edit/", views.line_edit, name="line_edit"),
+    path("reports/<int:pk>/lines/<int:line_pk>/delete/", views.line_delete, name="line_delete"),
     path("login/", auth_views.LoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("admin/", admin.site.urls),
