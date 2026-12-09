@@ -1,8 +1,11 @@
+from datetime import timedelta
+
+from django.conf import settings
 from django.db import transaction
-from django.db.models import Max, Q, Sum
+from django.db.models import Exists, Max, OuterRef, Q, Sum
 from django.utils import timezone
 
-from .models import Action, Report, ReportApprover, ReportEvent, Status
+from .models import Action, AlertDismissal, Report, ReportApprover, ReportEvent, Status
 
 
 class RuleError(Exception):
@@ -192,3 +195,33 @@ def add_comment(report, user, body):
     if not body.strip():
         raise RuleError("A comment can't be empty.", "comment_required")
     ReportEvent.objects.create(report=report, actor=user, action=Action.COMMENT, body=body.strip())
+
+
+def alerts(user):
+    if not user.is_approver:
+        return Report.objects.none()
+    now = timezone.now()
+    # A dismissal from before the latest submission belongs to an earlier round and doesn't count.
+    recent_dismissal = AlertDismissal.objects.filter(
+        report=OuterRef("pk"),
+        approver=user,
+        dismissed_at__gt=OuterRef("submitted_at"),
+    ).filter(dismissed_at__gt=now - timedelta(days=settings.ALERT_REAPPEAR_DAYS))
+    return (
+        user.assigned_reports.filter(
+            status=Status.SUBMITTED, submitted_at__lt=now - timedelta(days=settings.ALERT_STALE_DAYS)
+        )
+        .filter(~Exists(recent_dismissal))
+        .select_related("owner")
+        .order_by("submitted_at", "pk")
+    )
+
+
+def dismiss_alert(report, user):
+    if not user.is_approver:
+        raise RuleError("Only approvers can dismiss alerts.", "not_approver")
+    if not ReportApprover.objects.filter(report=report, approver=user).exists():
+        raise RuleError("Only an approver assigned to this report can dismiss its alert.", "not_assigned")
+    if not alerts(user).filter(pk=report.pk).exists():
+        raise RuleError("This report has no alert to dismiss.", "no_alert")
+    AlertDismissal.objects.create(report=report, approver=user)

@@ -88,3 +88,6 @@ LOGOUT_REDIRECT_URL = "login"
 
 # Bootstrap calls the error alert "danger".
 MESSAGE_TAGS = {messages.ERROR: "danger"}
+
+ALERT_STALE_DAYS = 3
+ALERT_REAPPEAR_DAYS = 2

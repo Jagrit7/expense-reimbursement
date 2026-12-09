@@ -3,13 +3,13 @@ import datetime
 from unittest import mock
 
 from django.db import IntegrityError, ProgrammingError, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
 
-from .models import ExpenseLine, Report, ReportApprover, ReportEvent
+from .models import AlertDismissal, ExpenseLine, Report, ReportApprover, ReportEvent
 from . import services
 from .dashboard import dashboard, start_of_week
 from .services import RuleError, transition
@@ -744,3 +744,77 @@ class DashboardTests(TestCase):
         response = self.client.get(reverse("home"))
         self.assertContains(response, "Awaiting approval")
         self.assertContains(response, '<script id="paid-per-week" type="application/json">')
+
+
+NOW = datetime.datetime(2026, 6, 15, 12, 0, tzinfo=datetime.timezone.utc)
+DAY = datetime.timedelta(days=1)
+SECOND = datetime.timedelta(seconds=1)
+
+
+class AlertTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.approver = User.objects.create_user("approver@example.com", "pw", full_name="Approver", role="approver")
+        cls.colleague = User.objects.create_user("colleague@example.com", "pw", full_name="Colleague", role="approver")
+        cls.employee = User.objects.create_user("employee@example.com", "pw", full_name="Employee")
+
+    def setUp(self):
+        patcher = mock.patch("django.utils.timezone.now", return_value=NOW)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def add_report(self, waiting, status="submitted", assigned=True):
+        report = Report.objects.create(
+            owner=self.employee, title="Trip", status=status, submitted_at=NOW - waiting,
+            period_start=datetime.date(2026, 1, 1), period_end=datetime.date(2026, 1, 5),
+        )
+        if assigned:
+            report.approvers.set([self.approver, self.colleague])
+        return report
+
+    def dismiss(self, report, approver, age):
+        with mock.patch("django.utils.timezone.now", return_value=NOW - age):
+            AlertDismissal.objects.create(report=report, approver=approver)
+
+    def test_alert_starts_just_after_stale_days(self):
+        self.add_report(3 * DAY)
+        stale = self.add_report(3 * DAY + SECOND)
+        self.assertEqual(list(services.alerts(self.approver)), [stale])
+
+    def test_unassigned_and_decided_reports_do_not_alert(self):
+        self.add_report(5 * DAY, assigned=False)
+        self.add_report(5 * DAY, status="approved")
+        self.assertFalse(services.alerts(self.approver).exists())
+
+    def test_dismissed_alert_returns_after_reappear_days(self):
+        hidden = self.add_report(5 * DAY)
+        self.dismiss(hidden, self.approver, 2 * DAY - SECOND)
+        returned = self.add_report(5 * DAY)
+        self.dismiss(returned, self.approver, 2 * DAY)
+        self.assertEqual(list(services.alerts(self.approver)), [returned])
+
+    @override_settings(ALERT_REAPPEAR_DAYS=10)
+    def test_dismissal_before_resubmission_does_not_hide_alert(self):
+        # The reappear period has to outlast the stale period for an older dismissal to still be recent.
+        report = self.add_report(4 * DAY)
+        self.dismiss(report, self.approver, 5 * DAY)
+        self.assertEqual(list(services.alerts(self.approver)), [report])
+
+    def test_dismissal_is_per_approver(self):
+        report = self.add_report(5 * DAY)
+        services.dismiss_alert(report, self.approver)
+        self.assertFalse(services.alerts(self.approver).exists())
+        self.assertEqual(list(services.alerts(self.colleague)), [report])
+        self.assertEqual(AlertDismissal.objects.count(), 1)
+
+    def test_dismiss_refused_when_not_assigned_or_not_alerting(self):
+        for report, code in [
+            (self.add_report(5 * DAY, assigned=False), "not_assigned"),
+            (self.add_report(DAY), "no_alert"),
+            (self.add_report(5 * DAY, status="approved"), "no_alert"),
+        ]:
+            with self.subTest(code=code):
+                with self.assertRaises(RuleError) as caught:
+                    services.dismiss_alert(report, self.approver)
+                self.assertEqual(caught.exception.code, code)
+        self.assertFalse(AlertDismissal.objects.exists())
