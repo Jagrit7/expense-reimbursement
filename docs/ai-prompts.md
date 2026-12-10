@@ -59,29 +59,17 @@ The rules were:
 - ASCII diagrams of the system, a request and the report lifecycle.
 - 15 open decisions, each with a recommendation.
 
-I then worked through the decisions one at a time:
-
-> I will answer these one by one , for first that is stack what are my options I like to work with
-> python mostly
-
-> I like fastAPI one now what are my options with fastAPI
-
-> lets say this is getting too hectic which is the best option instead of python
+I took the decisions one at a time, starting with the stack:
 
 > are you sure async wont be a good and impressive factor lets say this needed to be a realtime app
 > like to be deployed to be used by actual users would this need sync or async
 
-> ok first lock in sync now django vs flask
-
-> ok lets go with django now what about frontend
-
 **How it went:**
-- **FastAPI.** I started there. Comparing the frontend, ORM and login options it leaves open showed
-  the real cost: every one of those is a decision I'd have to make and defend.
-- **Async.** I didn't accept "sync is fine" at face value. I asked whether a real production app
-  with real-time needs would change the answer. The answer was no: async helps with many
-  long-lived connections, and this app's requests are short and database-bound. Only then did I
-  lock in sync.
+- **FastAPI.** I started with FastAPI, but it leaves the frontend, ORM and login for me to choose
+  and defend.
+- **Async.** I locked in sync only after challenging it. Async pays off with many long-lived
+  connections, and this app's requests are short and database-bound.
+- **Then:** Django over Flask, and then the frontend.
 - **The resulting decisions:**
   - Decision 1: sync.
   - Decision 2: Django, which has login, sessions, migrations and the admin built in.
