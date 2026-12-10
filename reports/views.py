@@ -191,6 +191,11 @@ def report_transition(request, pk):
         services.transition(report, request.POST.get("action"), request.user, request.POST.get("reason"))
     except RuleError as error:
         messages.error(request, error)
+    else:
+        if request.POST.get("action") == Action.REJECT:
+            # The report is a draft again, which approvers can't see.
+            messages.success(request, f"Rejected “{report.title}”. It is back with {report.owner.full_name} as a draft.")
+            return redirect("approval_queue")
     return redirect(report)
 
 

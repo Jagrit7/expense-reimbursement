@@ -406,7 +406,8 @@ class WorkflowViewTests(TestCase):
     def test_reject_then_edit_and_resubmit(self):
         self.post(self.owner, "report_transition", {"action": "submit"})
         response = self.post(self.approver, "report_transition", {"action": "reject", "reason": "Missing receipt"})
-        self.assertEqual(response.status_code, 404)  # back in Draft, so hidden from the approver again
+        self.assertRedirects(response, reverse("approval_queue"))  # back in Draft, so hidden from the approver again
+        self.assertContains(response, "Rejected “Trip”. It is back with Owner as a draft.")
         self.client.force_login(self.owner)
         response = self.client.get(self.report.get_absolute_url())
         self.assertContains(response, "Missing receipt")

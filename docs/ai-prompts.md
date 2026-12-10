@@ -253,3 +253,28 @@ alternatives listed. Two notable catches:
 - Phase 7's agent pointed out that, with the chosen numbers (3 and 2 days), the "dismissed after the
   latest submission" condition can never decide anything. It was kept as a guard for other settings,
   and its test uses a longer return period so the condition is actually exercised.
+
+## 9. Seed data, deploy and the browser click-through
+
+### Prompt
+
+> maybe using some tool like playwright or anything can you do all manual click through tests ?
+
+### What you got
+
+- A `seed_demo` command, written by an agent. Every change goes through the real rules, with the
+  clock faked so the history is spread over eight weeks.
+- A deploy on Render + Neon. The seed runs in the build command because the local network couldn't
+  resolve Neon's hostname, and the seed does nothing once the demo users exist.
+- A Playwright script that clicks through every feature as each demo user in headless Chromium,
+  with screenshots: HTMX line edits without a page reload, the chart drawing, bulk results, the CSV
+  download, alerts, and visibility.
+
+### What you corrected
+
+- The first deploy answered 400 Bad Request. The settings now also trust the hostname Render
+  provides in `RENDER_EXTERNAL_HOSTNAME`, and ignore spaces in the host lists.
+- The browser run found a bug that 78 tests had missed. An approver who rejected a report from its
+  page landed on a 404, because the report goes back to Draft and approvers can't see others'
+  drafts. One existing test even asserted the 404. Rejecting now returns to the approval queue
+  with a confirmation message.
