@@ -1,7 +1,9 @@
 import csv
 import datetime
+from io import StringIO
 from unittest import mock
 
+from django.core.management import call_command
 from django.db import IntegrityError, ProgrammingError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -9,7 +11,7 @@ from django.utils import timezone
 
 from accounts.models import User
 
-from .models import AlertDismissal, ExpenseLine, Report, ReportApprover, ReportEvent
+from .models import Action, AlertDismissal, ExpenseLine, Report, ReportApprover, ReportEvent, Status
 from . import services
 from .dashboard import dashboard, start_of_week
 from .services import RuleError, transition
@@ -838,3 +840,29 @@ class AlertTests(TestCase):
         self.client.force_login(self.employee)
         self.assertEqual(self.client.get(reverse("alert_list")).status_code, 403)
         self.assertNotContains(self.client.get(reverse("home")), reverse("alert_list"))
+
+
+class SeedDemoTests(TestCase):
+    def test_seed_covers_every_state_and_runs_once(self):
+        call_command("seed_demo", stdout=StringIO())
+        self.assertEqual(set(Report.objects.values_list("status", flat=True)), set(Status))
+        self.assertTrue(Report.objects.filter(archived_at__isnull=False).exists())
+        self.assertTrue(services.alerts(User.objects.get(email="approver@demo.com")).exists())
+
+        counts = Report.objects.count(), ReportEvent.objects.count()
+        output = StringIO()
+        call_command("seed_demo", stdout=output)
+        self.assertEqual((Report.objects.count(), ReportEvent.objects.count()), counts)
+        self.assertIn("already exists", output.getvalue())
+
+    def test_seed_timelines_are_backdated_in_order(self):
+        call_command("seed_demo", stdout=StringIO())
+        now = timezone.now()
+        paid_weeks = {
+            start_of_week(event.created_at) for event in ReportEvent.objects.filter(action=Action.MARK_PAID)
+        }
+        self.assertGreaterEqual(len(paid_weeks), 6)
+        for report in Report.objects.all():
+            times = [report.created_at, *report.events.order_by("pk").values_list("created_at", flat=True)]
+            self.assertEqual(times, sorted(times))
+            self.assertLess(times[-1], now)
