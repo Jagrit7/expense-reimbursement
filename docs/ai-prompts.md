@@ -196,8 +196,8 @@ briefs one agent per phase. Each brief restates my rules: code style, plain comm
 
 ## 7. Final documentation
 
-> I want you to write all the docs nothing I will write because I dont have time right now and also
-> complete the later reversed thing
+I had the assistant draft the remaining docs from the session log and the commit history, and had
+it complete the reversed decision.
 
 **What I got:**
 - `architecture.md`, `plan.md` and `SUBMISSION.md`, drafted from the session log and the commit
