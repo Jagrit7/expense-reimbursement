@@ -145,7 +145,13 @@ briefs one agent per phase. Each brief restates my rules: code style, plain comm
 
 ## 6. Seed data, deploy and verification in a real browser
 
-> maybe using some tool like playwright or anything can you do all manual click through tests ?
+Before submitting I tested at two levels:
+- **Automated tests.** The full Django suite of 80 tests ran against Postgres. It covers every rule
+  in the services layer and the database constraints.
+- **The manual click-through, automated with Playwright.** Instead of clicking through by hand, I
+  had the manual checklist turned into a Playwright script. It logs in as each demo user and walks
+  every feature in a real browser: 26 checks, with screenshots. I ran it locally and then ran a
+  read-only version against the live site.
 
 **What I got:**
 - **A `seed_demo` command.** It creates every change through the same rules as the app, with the
