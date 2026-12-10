@@ -59,16 +59,16 @@ The rules were:
 - ASCII diagrams of the system, a request and the report lifecycle.
 - 15 open decisions, each with a recommendation.
 
-I took the decisions one at a time, starting with the stack:
-
-> are you sure async wont be a good and impressive factor lets say this needed to be a realtime app
-> like to be deployed to be used by actual users would this need sync or async
+I took the decisions one at a time, starting with the stack.
 
 **How it went:**
 - **FastAPI.** I started with FastAPI, but it leaves the frontend, ORM and login for me to choose
   and defend.
-- **Async.** I locked in sync only after challenging it. Async pays off with many long-lived
-  connections, and this app's requests are short and database-bound.
+- **Async.** I wasn't convinced the app didn't need async, so I asked why not, and whether the
+  answer would change for a real-time app used by actual users. The answer was no. Async pays off
+  when a server holds many slow, long-lived connections. This app's requests are short and
+  database-bound, so the database is the bottleneck, and async wouldn't make it faster. Once I
+  understood that, I locked in sync.
 - **Then:** Django over Flask, and then the frontend.
 - **The resulting decisions:**
   - Decision 1: sync.
@@ -89,16 +89,6 @@ or rejecting* their own reports, and offered "can't mark your own report Paid" a
 The check showed goal 1 says outright: "or mark an approved one as paid — never their own". So it
 is a requirement, not an option. Since then I have recommendations checked against the brief before
 I accept them.
-
-> What I am thinking is to go with your reccomendation on all of them for now we can change them later
-> also right?
-
-**Outcome:**
-- I adopted the rules, with the corrections applied, as Decisions 5 and 6 plus a list of smaller
-  rules.
-- I asked which rules would be expensive to change later. Whether Rejected is a status, the
-  currency, and who assigns approvers were flagged as costly. Settings and permission checks were
-  flagged as cheap.
 
 ## 4. Schema design
 
