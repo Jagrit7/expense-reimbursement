@@ -83,7 +83,11 @@ automatically, with relevant entries only. This is the one exception to "wait fo
 
 ### What you corrected
 
-<fill in after reviewing this entry>
+Nothing in the output itself was wrong. The correction was to the working rule. After the first
+two prompts, the assistant would only log when asked, and I'd have had to remember every time. The
+third prompt changed that: keep these files up to date without being asked, but only with
+entries that are relevant ("dont pollute"). That kept the docs being written during the work
+rather than reconstructed at the end, which the brief asks for.
 
 ## 5. Architecture and stack
 
@@ -278,3 +282,28 @@ alternatives listed. Two notable catches:
   page landed on a 404, because the report goes back to Draft and approvers can't see others'
   drafts. One existing test even asserted the 404. Rejecting now returns to the approval queue
   with a confirmation message.
+
+## 10. Writing the remaining docs
+
+### Prompt
+
+> I want you to write all the docs nothing I will write because I dont have time right now and also
+> complete the later reversed thing
+
+### What you got
+
+- `architecture.md`, `plan.md` and `SUBMISSION.md`, written from the session log and the commit
+  history.
+- The **Later reversed** entry on Decision 5 (approver assignment moved from "part of submitting"
+  to "any time while Draft").
+- The missing "What you corrected" in section 4.
+
+Times in `plan.md` and `SUBMISSION.md` were measured from the session log's timestamps rather than
+guessed. The estimates are the ones made on Dec 9.
+
+### What you corrected
+
+The first draft of `plan.md` said "I reviewed them" about these docs, before any review had
+happened. It was changed to say plainly that the wording is the assistant's. The reversed decision
+was checked against git before it was written: the original wording is in `82a1b53`, and the
+change in `7040b06`.

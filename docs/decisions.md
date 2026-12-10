@@ -66,6 +66,19 @@ below, not necessarily the last one; add a **Later reversed:** line to whichever
   reports "assigned to them". If any approver could decide, assigning approvers would only be a label.
   Because of this, the owner must assign at least one approver when submitting, or a report could
   never be decided.
+- **Later reversed:** the first design had the owner pick approvers *as part of* submitting, so the
+  submit form chose approvers and changed the status in one step. Building the lifecycle (phase 3)
+  changed this to a separate action: the owner assigns approvers on the report page at any time
+  while it is Draft, and submit only checks that at least one is assigned. Three things changed my
+  mind:
+  - Folding approvers into submit would have given `transition()` an extra argument used by only
+    one of its four moves, and bulk actions call the same function.
+  - A rejected report comes back to Draft, and the owner may need to change approvers before
+    resubmitting. A separate action handles that with no special case.
+  - The refusal is clearer. "Assign at least one approver before submitting" is just another
+    submit rule, next to "add at least one line".
+
+  The original wording is in commit `82a1b53`. The change is recorded in `7040b06`.
 
 ## Decision 6 — Rejected is a recorded event, not a status a report stays in
 
@@ -149,8 +162,11 @@ below, not necessarily the last one; add a **Later reversed:** line to whichever
 - An approver can't mark their own report Paid. This is required by goal 1 ("never their own").
 - Approvers see other people's reports once submitted (Submitted, Approved, Paid), never their Drafts.
 - The owner assigns approvers on the report page at any time while it is Draft; submitting is
-  refused until at least one is assigned (see Decision 5). Only users with the approver role, never
-  the owner.
+  refused until at least one is assigned (see Decision 5, which this reversed). Only users with the
+  approver role, never the owner.
+- After rejecting from a report's page, the approver goes back to the approval queue with a
+  confirmation message, because the report is a Draft again and is no longer visible to them. The
+  browser click-through found that this used to end on a 404.
 - Submitting also needs at least one expense line, and an archived report must be restored first.
 - An approved report that the owner archived can still be marked Paid: archiving only hides it from
   the owner's default list, and the company still owes the money.
