@@ -118,17 +118,11 @@ flaws in the first draft:
 
 ## 5. Planning the build and running it through agents
 
-> ok now first divide the work into phases
-
-> can we do the work parallely like you can start multiple sessions parallely would that be good
-
 > ok skip the plan I will see in how many sessions to divide but I just want you to start a seperate
 > session for each phase/feature and keep this as an orchaestrator session and commit at each
 > meaningful point
 
-> do we need these in phase cant we deploy at last
-
-**What I got:** eight build phases in dependency order. I set up a workflow where this session
+**What I got:** the work split into eight build phases in dependency order. I set up a workflow where this session
 briefs one agent per phase. Each brief restates my rules: code style, plain commit messages, follow
 `docs/schema.md`. This session then reviews the result before anything is pushed.
 
